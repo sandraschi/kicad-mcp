@@ -4,18 +4,18 @@ KiCad MCP server - PCB/schematic design automation via MCP tools and REST API
 
 ## Usage
 
-Add to \claude_desktop_config.json\:
-\\\json
+Add to `claude_desktop_config.json`:
+```json
 {
   "mcpServers": {
     "kicad-mcp": {
       "command": "uv",
-      "args": ["run", "--directory", "\C:\WINDOWS\system32", "python", "-m", "kicad_mcp"],
-      "env": { "PYTHONPATH": "\C:\WINDOWS\system32/src" }
+      "args": ["run", "--directory", "${__dirname}", "python", "-m", "kicad_mcp"],
+      "env": { "PYTHONPATH": "${__dirname}/src" }
     }
   }
 }
-\\\
+```
 
 ## Tools
 
