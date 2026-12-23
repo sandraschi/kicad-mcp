@@ -16,4 +16,5 @@ elif len(sys.argv) == 1:
 
 from kicad_mcp.server import main
 
-main()
+if __name__ == "__main__":
+    main()
