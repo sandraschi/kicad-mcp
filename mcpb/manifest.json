@@ -3,89 +3,262 @@
   "name": "kicad-mcp",
   "version": "0.3.1",
   "description": "KiCad MCP server - PCB/schematic design automation via MCP tools and REST API",
-  "author": { "name": "sandraschi" },
+  "author": {
+    "name": "sandraschi"
+  },
   "server": {
     "type": "python",
     "entry_point": "run_server.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run","--directory","${PWD}","run_server.py"],
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "run_server.py"
+      ],
       "env": {
-        "PYTHONPATH": "${PWD}/src",
+        "PYTHONPATH": "${__dirname}/src",
         "PYTHONUNBUFFERED": "1"
       }
     }
   },
   "tools": [
-    { "name": "fab_export", "description": "Zip Gerber outputs for fabrication." },
-    { "name": "fab_order", "description": "Create a fabrication order record." },
-    { "name": "fab_list_orders", "description": "List fabrication order history." },
-    { "name": "fab_get_order", "description": "fab_get_order" },
-    { "name": "review_create", "description": "review_create" },
-    { "name": "review_list", "description": "review_list" },
-    { "name": "review_get", "description": "review_get" },
-    { "name": "review_annotate", "description": "review_annotate" },
-    { "name": "review_ai_audit", "description": "review_ai_audit" },
-    { "name": "kicad_status", "description": "kicad_status" },
-    { "name": "kicad_supported_commands", "description": "kicad_supported_commands" },
-    { "name": "api_status", "description": "api_status" },
-    { "name": "api_health", "description": "api_health" },
-    { "name": "api_diagnostics", "description": "api_diagnostics" },
-    { "name": "api_list_tools", "description": "api_list_tools" },
-    { "name": "api_list_skills", "description": "api_list_skills" },
-    { "name": "api_get_skill", "description": "api_get_skill" },
-    { "name": "api_llm_discover", "description": "Probe Ollama and LM Studio, return detected providers + models." },
-    { "name": "api_llm_chat", "description": "Proxy chat completion to local LLM (Ollama or OpenAI-compatible)." },
-    { "name": "api_control_tool", "description": "Dispatch REST calls to registered MCP tools by name." },
-    { "name": "api_upload", "description": "Upload a KiCad project file (PCB, schematic, etc.)." },
-    { "name": "api_list_files", "description": "List files in uploads or outputs directory." },
-    { "name": "api_download", "description": "Download a generated file from outputs or uploads." },
-    { "name": "api_boards_search", "description": "Search GitHub for KiCad board projects." },
-    { "name": "api_component_detail", "description": "Return mock component details for a part number or query." },
-    { "name": "api_board_preview", "description": "api_board_preview" },
-    { "name": "bom_generate", "description": "bom_generate" },
-    { "name": "lib_list_footprints", "description": "lib_list_footprints" },
-    { "name": "lib_list_symbols", "description": "lib_list_symbols" },
-    { "name": "lib_find_footprint", "description": "lib_find_footprint" },
-    { "name": "lib_find_symbol", "description": "lib_find_symbol" },
-    { "name": "fp_export_svg", "description": "fp_export_svg" },
-    { "name": "sym_export_svg", "description": "sym_export_svg" },
-    { "name": "marketplace_search", "description": "marketplace_search" },
-    { "name": "marketplace_categories", "description": "marketplace_categories" },
-    { "name": "marketplace_download", "description": "marketplace_download" },
-    { "name": "parts_search", "description": "parts_search" },
-    { "name": "parts_missing", "description": "parts_missing" },
-    { "name": "boards_search", "description": "boards_search" },
-    { "name": "boards_download", "description": "boards_download" },
-    { "name": "pcb_load", "description": "pcb_load" },
-    { "name": "pcb_info", "description": "pcb_info" },
-    { "name": "pcb_list_components", "description": "pcb_list_components" },
-    { "name": "pcb_list_nets", "description": "pcb_list_nets" },
-    { "name": "pcb_list_tracks", "description": "pcb_list_tracks" },
-    { "name": "pcb_get_component", "description": "pcb_get_component" },
-    { "name": "pcb_drc", "description": "pcb_drc" },
-    { "name": "pcb_export_step", "description": "pcb_export_step" },
-    { "name": "pcb_export_gerber", "description": "pcb_export_gerber" },
-    { "name": "pcb_export_pos", "description": "pcb_export_pos" },
-    { "name": "pcb_export_dxf", "description": "pcb_export_dxf" },
-    { "name": "pcb_export_svg", "description": "pcb_export_svg" },
-    { "name": "pcb_export_pdf", "description": "pcb_export_pdf" },
-    { "name": "pcb_export_vrml", "description": "pcb_export_vrml" },
-    { "name": "pcb_export_glb", "description": "pcb_export_glb" },
-    { "name": "pcb_export_ipc2581", "description": "pcb_export_ipc2581" },
-    { "name": "pcb_export_odbpp", "description": "pcb_export_odbpp" },
-    { "name": "pcb_place_component", "description": "pcb_place_component" },
-    { "name": "pcb_add_track", "description": "pcb_add_track" },
-    { "name": "pcb_add_via", "description": "pcb_add_via" },
-    { "name": "pcb_save", "description": "pcb_save" },
-    { "name": "pcb_set_board_outline", "description": "pcb_set_board_outline" },
-    { "name": "sch_load", "description": "sch_load" },
-    { "name": "sch_info", "description": "sch_info" },
-    { "name": "sch_erc", "description": "sch_erc" },
-    { "name": "sch_export_netlist", "description": "sch_export_netlist" },
-    { "name": "sch_export_python_bom", "description": "sch_export_python_bom" },
-    { "name": "sch_export_pdf", "description": "sch_export_pdf" },
-    { "name": "sch_export_svg", "description": "sch_export_svg" },
-    { "name": "sch_export_dxf", "description": "sch_export_dxf" }
+    {
+      "name": "pcb_load",
+      "description": "Load a .kicad_pcb file for inspection and manipulation."
+    },
+    {
+      "name": "pcb_info",
+      "description": "Get comprehensive board metadata: layers, dimensions, component/net/track counts."
+    },
+    {
+      "name": "pcb_list_components",
+      "description": "List all components with reference, value, footprint, layer, and position."
+    },
+    {
+      "name": "pcb_list_nets",
+      "description": "List all nets with pad connections."
+    },
+    {
+      "name": "pcb_list_tracks",
+      "description": "List all tracks and vias with layer, width, and coordinates."
+    },
+    {
+      "name": "pcb_get_component",
+      "description": "Get detailed info for a single component including pad positions and nets."
+    },
+    {
+      "name": "pcb_drc",
+      "description": "Run Design Rule Check and return violations."
+    },
+    {
+      "name": "pcb_export_step",
+      "description": "Export the PCB as a STEP 3D model for enclosure design in freecad-mcp."
+    },
+    {
+      "name": "pcb_export_gerber",
+      "description": "Export Gerber manufacturing files (layers, drill, BOM, POS)."
+    },
+    {
+      "name": "pcb_export_pos",
+      "description": "Export pick-and-place (component position) file for assembly."
+    },
+    {
+      "name": "pcb_export_dxf",
+      "description": "Export the PCB as DXF for mechanical CAD import."
+    },
+    {
+      "name": "pcb_export_svg",
+      "description": "Export PCB layers as SVG for documentation."
+    },
+    {
+      "name": "pcb_export_pdf",
+      "description": "Export the PCB as a PDF document."
+    },
+    {
+      "name": "pcb_export_vrml",
+      "description": "Export the PCB as VRML 3D model."
+    },
+    {
+      "name": "pcb_export_glb",
+      "description": "Export the PCB as GLB (binary glTF) 3D model for web visualization."
+    },
+    {
+      "name": "pcb_export_ipc2581",
+      "description": "Export the PCB in IPC-2581 format for fabrication."
+    },
+    {
+      "name": "pcb_export_odbpp",
+      "description": "Export the PCB in ODB++ fabrication format (KiCad 9.0+)."
+    },
+    {
+      "name": "pcb_place_component",
+      "description": "Place a component footprint on the PCB."
+    },
+    {
+      "name": "pcb_add_track",
+      "description": "Add a track segment to the PCB."
+    },
+    {
+      "name": "pcb_add_via",
+      "description": "Add a through via to the PCB."
+    },
+    {
+      "name": "pcb_save",
+      "description": "Save the current board to a .kicad_pcb file."
+    },
+    {
+      "name": "pcb_set_board_outline",
+      "description": "Set the PCB board outline (Edge.Cuts) from a list of points."
+    },
+    {
+      "name": "sch_load",
+      "description": "Load a .kicad_sch schematic file."
+    },
+    {
+      "name": "sch_info",
+      "description": "Get schematic metadata: sheets, symbols, wires and labels over the whole hierarchy."
+    },
+    {
+      "name": "sch_erc",
+      "description": "Run Electrical Rules Check and return violations."
+    },
+    {
+      "name": "sch_add_wire",
+      "description": "Add a wire segment to a schematic."
+    },
+    {
+      "name": "sch_add_label",
+      "description": "Add a local, global, or hierarchical label to a schematic."
+    },
+    {
+      "name": "sch_add_component",
+      "description": "Place a symbol instance from KiCad's bundled libraries onto a schematic."
+    },
+    {
+      "name": "sch_annotate",
+      "description": "Assign sequential reference designators to un-annotated symbols (e.g. 'R?' -> 'R7')."
+    },
+    {
+      "name": "sch_export_netlist",
+      "description": "Export the schematic netlist for PCB layout or external tools."
+    },
+    {
+      "name": "sch_export_python_bom",
+      "description": "Export BOM from schematic using KiCad's built-in BOM generator."
+    },
+    {
+      "name": "sch_export_pdf",
+      "description": "Export the schematic as a PDF document."
+    },
+    {
+      "name": "sch_export_svg",
+      "description": "Export the schematic as SVG for documentation."
+    },
+    {
+      "name": "sch_export_dxf",
+      "description": "Export the schematic as DXF for mechanical CAD import."
+    },
+    {
+      "name": "bom_generate",
+      "description": "Generate a Bill of Materials from a KiCad project file."
+    },
+    {
+      "name": "lib_list_footprints",
+      "description": "List installed footprints, or the library names if neither library nor search is given."
+    },
+    {
+      "name": "lib_list_symbols",
+      "description": "List installed schematic symbols, or the library names if neither library nor search is given."
+    },
+    {
+      "name": "lib_find_footprint",
+      "description": "Search the names of all installed footprints. Every word of the query must match."
+    },
+    {
+      "name": "lib_find_symbol",
+      "description": "Search the names of all installed schematic symbols. Every word of the query must match."
+    },
+    {
+      "name": "fp_export_svg",
+      "description": "Export a footprint as SVG."
+    },
+    {
+      "name": "sym_export_svg",
+      "description": "Export a schematic symbol as SVG (the first unit, if it has several)."
+    },
+    {
+      "name": "marketplace_search",
+      "description": "Search for KiCad PCB/schematic projects and reference designs across sources."
+    },
+    {
+      "name": "marketplace_categories",
+      "description": "List available categories/topics for browsing a marketplace source."
+    },
+    {
+      "name": "marketplace_download",
+      "description": "Download a KiCad project or component from a marketplace source."
+    },
+    {
+      "name": "parts_search",
+      "description": "Search for component parts across SnapEDA, KiCad's built-in libraries, and online repos."
+    },
+    {
+      "name": "parts_missing",
+      "description": "Check a PCB for components that lack footprints, symbols, or 3D models."
+    },
+    {
+      "name": "boards_search",
+      "description": "Search GitHub for simple KiCad board projects (breakouts, hats, shields,"
+    },
+    {
+      "name": "boards_download",
+      "description": "Download KiCad project files from a GitHub repo into the uploads directory."
+    },
+    {
+      "name": "kicad_status",
+      "description": "Check KiCad availability, version, and bridge status."
+    },
+    {
+      "name": "kicad_supported_commands",
+      "description": "List kicad-cli supported subcommands and their descriptions."
+    },
+    {
+      "name": "fab_export_api_v1_fab_export_post",
+      "description": "Zip the Gerbers of a board. Export them first: pcb_export_gerber with output_dir_name=\"<board>_gerber\""
+    },
+    {
+      "name": "fab_order_api_v1_fab_order_post",
+      "description": "Save an order record on this PC. Nothing is sent to the manufacturer."
+    },
+    {
+      "name": "fab_list_orders_api_v1_fab_orders_get",
+      "description": "List fabrication order history."
+    },
+    {
+      "name": "fab_get_order_api_v1_fab_orders",
+      "description": "Fab Get Order"
+    },
+    {
+      "name": "review_create_api_v1_review_create_post",
+      "description": "Review Create"
+    },
+    {
+      "name": "review_list_api_v1_review_list_get",
+      "description": "Review List"
+    },
+    {
+      "name": "review_get_api_v1_review",
+      "description": "Review Get"
+    },
+    {
+      "name": "review_annotate_api_v1_review",
+      "description": "Review Annotate"
+    },
+    {
+      "name": "review_ai_audit_api_v1_review",
+      "description": "Not implemented. Use pcb_drc for a real design rule check."
+    }
   ]
 }

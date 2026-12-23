@@ -2,17 +2,17 @@
 
 ## Overview
 
-KiCad MCP provides 41 MCP tools for automated PCB and schematic design. Use this skill when designing, inspecting, or manufacturing printed circuit boards.
+KiCad MCP provides 50 KiCad tools for automated PCB and schematic design. Use this skill when designing, inspecting, or manufacturing printed circuit boards.
 
 ## Tool Categories
 
 | Category | Tools | Description |
 |----------|-------|-------------|
-| **PCB** | 21 | Load, info, DRC, export (Gerber/STEP/PDF/SVG), place components, add tracks/vias |
-| **Schematic** | 8 | Load, info, ERC, export netlist/PDF/SVG |
+| **PCB** | 22 | Load, info, DRC, export (Gerber/STEP/PDF/SVG), place components, add tracks/vias |
+| **Schematic** | 12 | Load, info, ERC, add wires/labels/symbols, export netlist/PDF/SVG |
 | **BOM** | 1 | Generate bill of materials |
 | **Library** | 6 | Search footprints and symbols, export SVG |
-| **Marketplace** | 5 | Search and download from GitHub/SnapEDA/kitspace |
+| **Marketplace** | 7 | Search and download from GitHub/SnapEDA/kitspace |
 | **System** | 2 | KiCad status, supported commands |
 
 ## Design Workflow
@@ -47,21 +47,22 @@ KiCad MCP provides 41 MCP tools for automated PCB and schematic design. Use this
 
 **Place a decoupling capacitor near an IC:**
 ```
-1. lib_find_footprint(query="C_0805") — find capacitor footprint
-2. pcb_place_component(library="Capacitor_SMD", footprint="C_0805", reference="C1", value="0.1uF", x_mm=50, y_mm=30)
+1. lib_find_footprint(query="C_0805_2012Metric") - find capacitor footprint
+2. pcb_place_component(library="Capacitor_SMD", footprint="C_0805_2012Metric", reference="C1", value="0.1uF", x_mm=50, y_mm=30)
 3. pcb_add_track(start_x_mm=50, start_y_mm=30, end_x_mm=50, end_y_mm=20, layer="F.Cu", width_mm=0.25)
 ```
 
 **Export boards for JLCPCB fabrication:**
 ```
 1. pcb_drc(file_name="design.kicad_pcb") — pass DRC first
-2. pcb_export_gerber(file_name="design.kicad_pcb") — generate Gerber
+2. pcb_export_gerber(file_name="design.kicad_pcb", output_dir_name="design_kicad_pcb_gerber") - generate Gerber
 3. pcb_export_pos(file_name="design.kicad_pcb") — generate pick-and-place
-4. GET /api/v1/fab/export — zip and prepare for ordering
+4. fab_export_api_v1_fab_export_post(board_name="design.kicad_pcb") - zip the Gerbers; the user uploads the ZIP to the manufacturer
 ```
 
 ## Notes
 
 - Use copies of boards in %TEMP%\kicad_mcp_work\uploads\ for CRUD experiments
 - DRC and manufacturing exports always use stable kicad-cli (KICAD_CLI_PATH), not IPC
-- KiCad 11 nightly allows headless IPC for CRUD; KiCad 10.x supports export only
+- KiCad 11 nightly allows headless IPC for CRUD; KiCad 10.x supports reading, checks and export only
+- There is no AI audit and no part price, stock or datasheet data: say so, do not invent them

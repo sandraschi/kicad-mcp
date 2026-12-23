@@ -1,90 +1,88 @@
 # kicad-mcp - MCP Server Capabilities
 
-**Instructions for LLM:** This file must contain 3,000+ words describing the server's complete capabilities.
-Include: all tools with parameters, all prompts, all resources, configuration options, environment variables,
-data sources, and integration points. Every tool must have its purpose, parameters, and return format documented.
-
 ## Server Overview
 
-[Write 2-3 paragraphs describing what this MCP server does, its domain, and key features.]
+kicad-mcp inspects KiCad boards and schematics, runs KiCad's design and electrical rule checks, exports manufacturing
+files through `kicad-cli`, and searches the footprint and symbol libraries of the installed KiCad.
+
+Files are read from the uploads folder and written to the outputs folder; `kicad_status` returns both paths. Absolute
+paths are accepted too. Board editing (`pcb_place_component`, `pcb_add_track`, `pcb_add_via`, `pcb_set_board_outline`)
+needs a running editing backend: check `crud_backend` in `kicad_status`. If it is `none`, only reading, checking and
+exporting work.
+
+Not implemented: AI board audit, and manufacturer, stock, price or datasheet data for parts. Say so; do not invent them.
 
 ## Tools
 
-- **fab_export**: Zip Gerber outputs for fabrication.
-- **fab_order**: Create a fabrication order record.
-- **fab_list_orders**: List fabrication order history.
-- **fab_get_order**: fab_get_order
-- **review_create**: review_create
-- **review_list**: review_list
-- **review_get**: review_get
-- **review_annotate**: review_annotate
-- **review_ai_audit**: review_ai_audit
-- **kicad_status**: kicad_status
-- **kicad_supported_commands**: kicad_supported_commands
-- **api_status**: api_status
-- **api_health**: api_health
-- **api_diagnostics**: api_diagnostics
-- **api_list_tools**: api_list_tools
-- **api_list_skills**: api_list_skills
-- **api_get_skill**: api_get_skill
-- **api_llm_discover**: Probe Ollama and LM Studio, return detected providers + models.
-- **api_llm_chat**: Proxy chat completion to local LLM (Ollama or OpenAI-compatible).
-- **api_control_tool**: Dispatch REST calls to registered MCP tools by name.
-- **api_upload**: Upload a KiCad project file (PCB, schematic, etc.).
-- **api_list_files**: List files in uploads or outputs directory.
-- **api_download**: Download a generated file from outputs or uploads.
-- **api_boards_search**: Search GitHub for KiCad board projects.
-- **api_component_detail**: Return mock component details for a part number or query.
-- **api_board_preview**: api_board_preview
-- **bom_generate**: bom_generate
-- **lib_list_footprints**: lib_list_footprints
-- **lib_list_symbols**: lib_list_symbols
-- **lib_find_footprint**: lib_find_footprint
-- **lib_find_symbol**: lib_find_symbol
-- **fp_export_svg**: fp_export_svg
-- **sym_export_svg**: sym_export_svg
-- **marketplace_search**: marketplace_search
-- **marketplace_categories**: marketplace_categories
-- **marketplace_download**: marketplace_download
-- **parts_search**: parts_search
-- **parts_missing**: parts_missing
-- **boards_search**: boards_search
-- **boards_download**: boards_download
-- **pcb_load**: pcb_load
-- **pcb_info**: pcb_info
-- **pcb_list_components**: pcb_list_components
-- **pcb_list_nets**: pcb_list_nets
-- **pcb_list_tracks**: pcb_list_tracks
-- **pcb_get_component**: pcb_get_component
-- **pcb_drc**: pcb_drc
-- **pcb_export_step**: pcb_export_step
-- **pcb_export_gerber**: pcb_export_gerber
-- **pcb_export_pos**: pcb_export_pos
-- **pcb_export_dxf**: pcb_export_dxf
-- **pcb_export_svg**: pcb_export_svg
-- **pcb_export_pdf**: pcb_export_pdf
-- **pcb_export_vrml**: pcb_export_vrml
-- **pcb_export_glb**: pcb_export_glb
-- **pcb_export_ipc2581**: pcb_export_ipc2581
-- **pcb_export_odbpp**: pcb_export_odbpp
-- **pcb_place_component**: pcb_place_component
-- **pcb_add_track**: pcb_add_track
-- **pcb_add_via**: pcb_add_via
-- **pcb_save**: pcb_save
-- **pcb_set_board_outline**: pcb_set_board_outline
-- **sch_load**: sch_load
-- **sch_info**: sch_info
-- **sch_erc**: sch_erc
-- **sch_export_netlist**: sch_export_netlist
-- **sch_export_python_bom**: sch_export_python_bom
-- **sch_export_pdf**: sch_export_pdf
-- **sch_export_svg**: sch_export_svg
-- **sch_export_dxf**: sch_export_dxf
+- **pcb_load**: Load a .kicad_pcb file for inspection and manipulation.
+- **pcb_info**: Get comprehensive board metadata: layers, dimensions, component/net/track counts.
+- **pcb_list_components**: List all components with reference, value, footprint, layer, and position.
+- **pcb_list_nets**: List all nets with pad connections.
+- **pcb_list_tracks**: List all tracks and vias with layer, width, and coordinates.
+- **pcb_get_component**: Get detailed info for a single component including pad positions and nets.
+- **pcb_drc**: Run Design Rule Check and return violations.
+- **pcb_export_step**: Export the PCB as a STEP 3D model for enclosure design in freecad-mcp.
+- **pcb_export_gerber**: Export Gerber manufacturing files (layers, drill, BOM, POS).
+- **pcb_export_pos**: Export pick-and-place (component position) file for assembly.
+- **pcb_export_dxf**: Export the PCB as DXF for mechanical CAD import.
+- **pcb_export_svg**: Export PCB layers as SVG for documentation.
+- **pcb_export_pdf**: Export the PCB as a PDF document.
+- **pcb_export_vrml**: Export the PCB as VRML 3D model.
+- **pcb_export_glb**: Export the PCB as GLB (binary glTF) 3D model for web visualization.
+- **pcb_export_ipc2581**: Export the PCB in IPC-2581 format for fabrication.
+- **pcb_export_odbpp**: Export the PCB in ODB++ fabrication format (KiCad 9.0+).
+- **pcb_place_component**: Place a component footprint on the PCB.
+- **pcb_add_track**: Add a track segment to the PCB.
+- **pcb_add_via**: Add a through via to the PCB.
+- **pcb_save**: Save the current board to a .kicad_pcb file.
+- **pcb_set_board_outline**: Set the PCB board outline (Edge.Cuts) from a list of points.
+- **sch_load**: Load a .kicad_sch schematic file.
+- **sch_info**: Get schematic metadata: sheets, symbols, wires and labels over the whole hierarchy.
+- **sch_erc**: Run Electrical Rules Check and return violations.
+- **sch_add_wire**: Add a wire segment to a schematic.
+- **sch_add_label**: Add a local, global, or hierarchical label to a schematic.
+- **sch_add_component**: Place a symbol instance from KiCad's bundled libraries onto a schematic.
+- **sch_annotate**: Assign sequential reference designators to un-annotated symbols (e.g. 'R?' -> 'R7').
+- **sch_export_netlist**: Export the schematic netlist for PCB layout or external tools.
+- **sch_export_python_bom**: Export BOM from schematic using KiCad's built-in BOM generator.
+- **sch_export_pdf**: Export the schematic as a PDF document.
+- **sch_export_svg**: Export the schematic as SVG for documentation.
+- **sch_export_dxf**: Export the schematic as DXF for mechanical CAD import.
+- **bom_generate**: Generate a Bill of Materials from a KiCad project file.
+- **lib_list_footprints**: List installed footprints, or the library names if neither library nor search is given.
+- **lib_list_symbols**: List installed schematic symbols, or the library names if neither library nor search is given.
+- **lib_find_footprint**: Search the names of all installed footprints. Every word of the query must match.
+- **lib_find_symbol**: Search the names of all installed schematic symbols. Every word of the query must match.
+- **fp_export_svg**: Export a footprint as SVG.
+- **sym_export_svg**: Export a schematic symbol as SVG (the first unit, if it has several).
+- **marketplace_search**: Search for KiCad PCB/schematic projects and reference designs across sources.
+- **marketplace_categories**: List available categories/topics for browsing a marketplace source.
+- **marketplace_download**: Download a KiCad project or component from a marketplace source.
+- **parts_search**: Search for component parts across SnapEDA, KiCad's built-in libraries, and online repos.
+- **parts_missing**: Check a PCB for components that lack footprints, symbols, or 3D models.
+- **boards_search**: Search GitHub for simple KiCad board projects (breakouts, hats, shields,
+- **boards_download**: Download KiCad project files from a GitHub repo into the uploads directory.
+- **kicad_status**: Check KiCad availability, version, and bridge status.
+- **kicad_supported_commands**: List kicad-cli supported subcommands and their descriptions.
+- **fab_export_api_v1_fab_export_post**: Zip the Gerbers of a board. Export them first: pcb_export_gerber with output_dir_name="<board>_gerber"
+- **fab_order_api_v1_fab_order_post**: Save an order record on this PC. Nothing is sent to the manufacturer.
+- **fab_list_orders_api_v1_fab_orders_get**: List fabrication order history.
+- **fab_get_order_api_v1_fab_orders**: Fab Get Order
+- **review_create_api_v1_review_create_post**: Review Create
+- **review_list_api_v1_review_list_get**: Review List
+- **review_get_api_v1_review**: Review Get
+- **review_annotate_api_v1_review**: Review Annotate
+- **review_ai_audit_api_v1_review**: Not implemented. Use pcb_drc for a real design rule check.
 
 ## Configuration
 
-[Document all environment variables, their defaults, and purposes.]
+- `KICAD_CLI_PATH`: `kicad-cli` of the stable KiCad; found automatically if not set
+- `KICAD_IPC_CLI_PATH`: `kicad-cli` of a KiCad 11 nightly, for headless editing
+- `KICAD_MCP_CRUD_BACKEND`: `auto`, `ipc`, `tcp` or `none`
+- `KICAD_MCP_WORK_DIR`: folder for uploads and outputs (default `%TEMP%\kicad_mcp_work`)
+- `KICAD_MCP_FOOTPRINT_DIR`, `KICAD_MCP_SYMBOL_DIR`: other library folders
 
 ## Data Sources
 
-[Document any databases, APIs, or files the server reads.]
+- KiCad project files and the libraries of the installed KiCad
+- GitHub, Kitspace and SnapEDA for the marketplace, parts and board searches
