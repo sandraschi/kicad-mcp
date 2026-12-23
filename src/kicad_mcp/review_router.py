@@ -97,21 +97,15 @@ async def review_annotate(review_id: str, ann: AnnotationIn):
 
 @router.post("/{review_id}/ai-audit")
 async def review_ai_audit(review_id: str):
+    """Not implemented. Use pcb_drc for a real design rule check."""
     conn = sqlite3.connect(REVIEW_DB)
     review = conn.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
     conn.close()
     if not review:
         raise HTTPException(status_code=404)
-    suggestions = [
-        "Verify clearance between adjacent copper pours - consider 0.2mm minimum",
-        "Check via-in-pad clearance for BGA fanout",
-        "Review thermal relief spokes on ground-connected pads",
-        "Ensure differential pair impedance matching on high-speed traces",
-        "Verify solder mask slivers between fine-pitch pins",
-    ]
-    result = "AI Audit complete. Suggestions:\n" + "\n".join(f"- {s}" for s in suggestions)
-    conn = sqlite3.connect(REVIEW_DB)
-    conn.execute("UPDATE reviews SET ai_summary = ?, status = 'audited' WHERE id = ?", (result, review_id))
-    conn.commit()
-    conn.close()
-    return {"success": True, "review_id": review_id, "suggestions": suggestions}
+    return {
+        "success": False,
+        "status": "not_implemented",
+        "review_id": review_id,
+        "message": "The AI audit is not implemented. Use pcb_drc for a real design rule check.",
+    }

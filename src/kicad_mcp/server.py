@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import subprocess
 import time
 import uuid
@@ -31,9 +32,11 @@ from fastapi.responses import FileResponse
 from fastmcp import FastMCP
 from pydantic import BaseModel
 
+from kicad_mcp import __version__
 from kicad_mcp.crud_router import crud_send as _crud_send_impl
 from kicad_mcp.fab_router import router as fab_router
 from kicad_mcp.ipc_backend import IpcHeadlessBackend
+from kicad_mcp.kicad_files import library_dirs
 from kicad_mcp.kicad_install import (
     ipc_enabled,
     ipc_python_available,
@@ -41,6 +44,7 @@ from kicad_mcp.kicad_install import (
     resolve_ipc_cli,
     resolve_stable_cli,
 )
+from kicad_mcp.request_log import LOG_PATH, RequestLog, RequestLogMiddleware
 from kicad_mcp.review_router import router as review_router
 from kicad_mcp.tools import (
     register_bom_tools,
@@ -160,6 +164,8 @@ async def _run_kicad_cli(args: list[str], timeout: int = 60) -> dict:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         stdout = out.decode("utf-8", errors="replace") if out else ""
         stderr = err.decode("utf-8", errors="replace") if err else ""
+        if proc.returncode and not stderr.strip():
+            stderr = stdout.strip() or f"kicad-cli exited with code {proc.returncode}"
         return {"success": proc.returncode == 0, "stdout": stdout, "stderr": stderr, "returncode": proc.returncode}
     except FileNotFoundError:
         return {"success": False, "stdout": "", "stderr": f"kicad-cli not found at {KICAD_CLI_PATH}", "returncode": -1}
@@ -186,8 +192,8 @@ def _find_kicad_cli() -> str | None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Startup: detect KiCad installs, pick CRUD backend, serve."""
+async def lifespan(_server: FastMCP):
+    """Detect KiCad installs, pick CRUD backend, serve. Runs for stdio and HTTP alike."""
     global _ipc_backend, KICAD_CLI_PATH
     logger.info("KiCad MCP startup")
 
@@ -290,13 +296,20 @@ async def lifespan(app: FastAPI):
             pass
 
 
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    """The FastAPI app starts the mounted MCP server, which runs `lifespan` above."""
+    async with _app.state.mcp_http.lifespan(_app.state.mcp_http):
+        yield
+
+
 # ── FastAPI App ──────────────────────────────────────────────────────────────
 
 app = FastAPI(
     title="KiCad MCP",
     description="KiCad PCB/schematic design automation - MCP tools + REST API",
-    version="0.3.0",
-    lifespan=lifespan,
+    version=__version__,
+    lifespan=_app_lifespan,
 )
 
 app.include_router(fab_router)
@@ -319,9 +332,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_request_log = RequestLog()
+app.add_middleware(RequestLogMiddleware, log=_request_log)
+
 # ── FastMCP Instance ─────────────────────────────────────────────────────────
 
-mcp = FastMCP.from_fastapi(app, name="KiCad MCP")
+mcp = FastMCP.from_fastapi(app, name="KiCad MCP", lifespan=lifespan)
+# After from_fastapi, which turns every existing route into an MCP tool.
+app.add_api_route(LOG_PATH, _request_log.snapshot, methods=["GET"])
+
+
+@app.post("/api/v1/demo/load")
+async def api_demo_load():
+    """Copy the complex_hierarchy demo of the installed KiCad to uploads; existing files stay."""
+    footprints, _ = library_dirs(_state.get("kicad_cli_path"))
+    demo = footprints.parent / "demos" / "complex_hierarchy" if footprints else None
+    if demo is None or not demo.is_dir():
+        return {"success": False, "message": "The installed KiCad has no demo projects."}
+    for src in demo.iterdir():
+        target = Path(UPLOAD_DIR) / src.name
+        if src.is_file() and not target.exists():
+            shutil.copyfile(src, target)
+    return {"success": True}
+
 
 # ── Register Tool Modules ────────────────────────────────────────────────────
 
@@ -441,7 +474,7 @@ async def api_status():
     crud = _state.get("crud_backend", "none")
     return {
         "server": "kicad-mcp",
-        "version": "0.3.0",
+        "version": __version__,
         "kicad_available": _state.get("kicad_ok", False),
         "kicad_version": _state.get("kicad_version"),
         "kicad_cli_path": _state.get("kicad_cli_path"),
@@ -462,7 +495,7 @@ async def api_health():
     return {
         "status": "ok",
         "server": "kicad-mcp",
-        "version": "0.3.0",
+        "version": __version__,
         "uptime_seconds": int(time.time() - _START_TIME),
         "tool_count": len(_all_tools),
         "providers": {
@@ -484,7 +517,11 @@ async def api_diagnostics():
         cpu = mem = disk = None
     return {
         "success": True,
-        "backend": {"port": 11016, "status": "running", "uptime": int(time.time() - _START_TIME)},
+        "backend": {
+            "port": int(os.environ.get("MCP_PORT", "11016")),
+            "status": "running",
+            "uptime": int(time.time() - _START_TIME),
+        },
         "system": {"cpu_percent": cpu, "memory_percent": mem, "disk_percent": disk},
         "tools": {"total": len(_all_tools), "names": sorted(_all_tools.keys())},
         "cua_status": {"tesseract_available": False, "window_found": False},
@@ -646,7 +683,7 @@ async def api_list_files(dir: str = "uploads"):
 async def api_download(file_name: str, dir: str = "outputs"):
     """Download a generated file from outputs or uploads."""
     target = OUTPUT_DIR if dir == "outputs" else UPLOAD_DIR
-    path = os.path.join(target, file_name)
+    path = os.path.join(target, os.path.basename(file_name))
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail=f"File not found: {file_name}")
     return FileResponse(path, filename=file_name)
@@ -724,19 +761,12 @@ async def api_boards_search(q: str = "", per_page: int = 20, filter_complex: boo
 
 @app.get("/api/v1/component/{query}")
 async def api_component_detail(query: str):
-    """Return mock component details for a part number or query."""
+    """Not implemented: manufacturer, stock, price and datasheet need a parts supplier's API."""
     return {
-        "success": True,
+        "success": False,
+        "status": "not_implemented",
         "query": query,
-        "data": {
-            "manufacturer": "Texas Instruments",
-            "package": "SOIC-8",
-            "pins": 8,
-            "description": f"Component matching '{query}' - parametric data",
-            "datasheet": f"https://www.ti.com/product/{query}",
-            "stock": 12500,
-            "price_1k": 0.42,
-        },
+        "message": "Part data (manufacturer, stock, price, datasheet) is not implemented.",
     }
 
 
@@ -769,7 +799,7 @@ async def api_board_preview(file_name: str = ""):
     if result["success"] and os.path.isfile(output_path):
         return {
             "success": True,
-            "glb_url": f"/api/v1/outputs/{glb_name}",
+            "glb_url": f"/api/v1/download/{glb_name}?dir=outputs",
             "board": safe,
             "size_kb": round(os.path.getsize(output_path) / 1024, 1),
         }
@@ -797,6 +827,12 @@ async def ws_board(websocket: WebSocket):
         active_boards.pop(board_id, None)
 
 
+# Streamable HTTP MCP endpoint next to the REST API (last: it needs all tools registered).
+mcp_http = mcp.http_app(path="/")
+app.state.mcp_http = mcp_http
+app.mount("/mcp", mcp_http)
+
+
 # ── Main Entry Point ─────────────────────────────────────────────────────────
 
 
@@ -807,7 +843,7 @@ def main():
     parser = argparse.ArgumentParser(description="KiCad MCP Server")
     parser.add_argument("--mode", default="dual", choices=["dual", "sse", "stdio", "http"], help="Server mode")
     parser.add_argument("--port", type=int, default=11016, help="Port for HTTP/SSE modes")
-    parser.add_argument("--host", default="0.0.0.0", help="Host to bind")
+    parser.add_argument("--host", default="127.0.0.1", help="Host to bind")
     args = parser.parse_args()
 
     if args.mode == "stdio":

@@ -47,11 +47,19 @@ class OrderRequest(BaseModel):
 
 @router.post("/export")
 async def fab_export(board_name: str = ""):
-    """Zip Gerber outputs for fabrication."""
+    """Zip the Gerbers of a board. Export them first: pcb_export_gerber with output_dir_name="<board>_gerber"
+    (dots in the board name replaced by underscores)."""
     if not board_name:
         files = sorted(os.listdir(OUTPUT_DIR)) if os.path.isdir(OUTPUT_DIR) else []
         return {"success": False, "error": "board_name required", "files_available": files[:20]}
-    gerber_dir = os.path.join(OUTPUT_DIR, board_name.replace(".", "_") + "_gerber")
+    board_name = os.path.basename(board_name)
+    gerber_name = board_name.replace(".", "_") + "_gerber"
+    gerber_dir = os.path.join(OUTPUT_DIR, gerber_name)
+    if not os.path.isdir(gerber_dir) or not os.listdir(gerber_dir):
+        return {
+            "success": False,
+            "error": f'No Gerbers for {board_name}. Run pcb_export_gerber with output_dir_name="{gerber_name}" first.',
+        }
     zip_name = board_name.replace(".", "_") + "_fab.zip"
     zip_path = os.path.join(OUTPUT_DIR, zip_name)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -67,7 +75,7 @@ async def fab_export(board_name: str = ""):
 
 @router.post("/order")
 async def fab_order(req: OrderRequest):
-    """Create a fabrication order record."""
+    """Save an order record on this PC. Nothing is sent to the manufacturer."""
     conn = sqlite3.connect(FAB_DB)
     now = datetime.now(UTC).isoformat()
     order_ref = f"KICAD-{int(time.time())}"
@@ -76,7 +84,7 @@ async def fab_order(req: OrderRequest):
         (
             req.board_name,
             now,
-            "pending",
+            "not sent",
             req.fab_house,
             order_ref,
             req.layer_count,
@@ -88,7 +96,7 @@ async def fab_order(req: OrderRequest):
     conn.commit()
     order_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     conn.close()
-    return {"success": True, "order_id": order_id, "order_ref": order_ref, "status": "pending", "created_at": now}
+    return {"success": True, "order_id": order_id, "order_ref": order_ref, "status": "not sent", "created_at": now}
 
 
 @router.get("/orders")
