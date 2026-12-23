@@ -1,6 +1,6 @@
 {
   "name": "kicad-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "KiCad PCB/schematic design automation via MCP tools",
   "hooks": "../hooks/hooks.json"
 }

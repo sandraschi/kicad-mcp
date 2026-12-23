@@ -1,6 +1,6 @@
 [project]
 name = "kicad-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "KiCad MCP server - PCB/schematic design automation via MCP tools and REST API"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -1,7 +1,7 @@
 {
   "$schema": "https://glama.ai/mcp/schemas/2025/schema.json",
   "name": "kicad-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "KiCad PCB/schematic design automation via MCP tools and REST API — export lane (kicad-cli) and headless CRUD (KiCad 11 nightly IPC)",
   "author": "Sandra Schipal",
   "repository": "https://github.com/sandraschi/kicad-mcp",
