@@ -1,4 +1,29 @@
 
+## [0.3.1] - 2026-12-23
+
+### Fixed
+- Tools that called `kicad-cli` commands which do not exist now work: library list and search, `pcb_info`,
+  `pcb_list_components`, `sch_info`, `bom_generate`, footprint and symbol SVG
+- `pcb_export_svg`, `pcb_export_pdf` and `pcb_export_dxf` pass the layers KiCad 10 requires; `pcb_export_ipc2581` and
+  `sch_export_dxf` work
+- `pcb_list_nets`, `pcb_list_tracks` and `pcb_get_component` work without an editing backend
+- MCP clients over stdio get the installed KiCad (it was only detected for the web server)
+- The Claude Desktop bundle speaks stdio and finds its own folder
+- The MCP endpoint `/mcp/` exists; it was documented but missing
+- The Gerber ZIP fails when there are no Gerbers instead of saving an empty ZIP
+- 3D preview, SVG preview and downloads work in the installed app; the 3D preview loads the chosen board
+- Failed demo steps are marked as failed; the demo project is copied from the installed KiCad
+
+### Removed
+- Invented results: part details (manufacturer, stock, price), the five fixed "AI audit" tips, the random board
+  drawings in the review and 3D pages, and the estimated price on the Fab page. They now say "not implemented" or
+  show the error
+
+### Changed
+- The server listens on 127.0.0.1 unless `--host` says otherwise
+- The desktop app has its own backend port, 11280
+- "Submit Order" is now "Save order record": nothing was ever sent to a manufacturer
+
 ## [Unreleased] — 2026-07-24 (v4 — Component Browser + Reviews + WebSocket)
 
 ### Fixed

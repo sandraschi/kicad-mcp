@@ -2,20 +2,19 @@
 
 ## MCP Transport
 
-All 39 tools available via FastMCP SSE/HTTP:
+The MCP tools are available over stdio (`--mode stdio`) and streamable HTTP:
 
 ```
-POST /mcp     — JSON-RPC over HTTP
-GET  /sse     — Server-Sent Events stream
+POST /mcp/
 ```
 
 ### Client Example
 
 ```python
-from mcp import ClientSession
+from fastmcp import Client
 
-async with ClientSession(server_url="http://localhost:11016/mcp") as session:
-    result = await session.call_tool("kicad_status", {})
+async with Client("http://127.0.0.1:11016/mcp/") as client:
+    result = await client.call_tool("kicad_status", {})
 ```
 
 ## REST API
@@ -28,7 +27,7 @@ Base URL: `http://localhost:11016/api/v1`
 GET /api/v1/status
 → {
   "server": "kicad-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "kicad_available": bool,
   "kicad_version": str,
   "kicad_cli_path": str,
@@ -48,7 +47,7 @@ GET /api/v1/status
 
 ```
 GET /api/v1/tools
-→ {"tools": ["pcb_load", ...], "count": 39}
+→ {"tools": ["pcb_load", ...], "count": 50}
 ```
 
 ### Call Any Tool
@@ -69,7 +68,7 @@ GET  /api/v1/download/{name}  — download a file
 
 ## Tool Signatures
 
-All 39 tools use the standard return schema:
+The tools use this return schema:
 
 ```python
 {"success": bool, "message": str, "data": dict | list | None}
@@ -82,16 +81,16 @@ All 39 tools use the standard return schema:
 | `pcb_load` | file_name | path, loaded |
 | `pcb_info` | file_name="" | layer_count, component_count, ... |
 | `pcb_list_components` | file_name="" | [{reference, value, footprint, ...}] |
-| `pcb_list_nets` | file_name="" | [{name, code, pad_count, ...}] |
+| `pcb_list_nets` | file_name="" | [{name, pad_count, pads}] |
 | `pcb_list_tracks` | file_name="" | [{type, layer, width, start, end}] |
-| `pcb_get_component` | reference | {reference, value, pads, ...} |
+| `pcb_get_component` | reference, file_name="" | {reference, value, pads, ...} |
 | `pcb_drc` | file_name, severity | [{type, message, severity}] |
 | `pcb_export_step` | file_name, output_name | path, size_kb |
 | `pcb_export_gerber` | file_name, output_dir_name | dir, files |
 | `pcb_export_pos` | file_name, side, format, output_name | path, size_kb |
 | `pcb_export_dxf` | file_name, output_name, layers | path, size_kb |
-| `pcb_export_svg` | file_name, output_name, layers | path/files |
-| `pcb_export_pdf` | file_name, output_name | path, size_kb |
+| `pcb_export_svg` | file_name, output_name, layers | path, size_kb |
+| `pcb_export_pdf` | file_name, output_name, layers | path, size_kb |
 | `pcb_export_vrml` | file_name, output_name | path, size_kb |
 | `pcb_export_glb` | file_name, output_name | path, size_kb |
 | `pcb_export_ipc2581` | file_name, output_name, version | path, size_kb |
@@ -107,13 +106,13 @@ All 39 tools use the standard return schema:
 | Tool | Args | Returns |
 |------|------|---------|
 | `sch_load` | file_name | path |
-| `sch_info` | file_name="" | sheets, symbols, nets |
+| `sch_info` | file_name="" | sheets, symbols, wires, labels |
 | `sch_erc` | file_name, severity | [{type, message, severity}] |
 | `sch_export_netlist` | file_name, output_name | path, size_kb |
 | `sch_export_python_bom` | file_name, output_name | path, size_kb |
 | `sch_export_pdf` | file_name, output_name | path, size_kb |
-| `sch_export_svg` | file_name, output_name | path/files |
-| `sch_export_dxf` | file_name, output_name | path, size_kb |
+| `sch_export_svg` | file_name, output_name | path, files (one per sheet) |
+| `sch_export_dxf` | file_name, output_name | path, files (one per sheet) |
 
 ### BOM Tools
 
@@ -125,8 +124,8 @@ All 39 tools use the standard return schema:
 
 | Tool | Args | Returns |
 |------|------|---------|
-| `lib_list_footprints` | library, search, limit | [{name, library}] |
-| `lib_list_symbols` | library, search, limit | [{name, library}] |
+| `lib_list_footprints` | library, search, limit | ["library:name"], or library names |
+| `lib_list_symbols` | library, search, limit | ["library:name"], or library names |
 | `lib_find_footprint` | query, limit | [{name, library}] |
 | `lib_find_symbol` | query, limit | [{name, library}] |
 | `fp_export_svg` | footprint, library, output_name | path, size_kb |
@@ -149,7 +148,7 @@ All 39 tools use the standard return schema:
 | `kicad_status` | — | See below |
 | `kicad_supported_commands` | — | {commands: [{name, description}]} |
 
-#### `kicad_status` response (v0.3.0)
+#### `kicad_status` response
 
 | Field | Type | Description |
 |-------|------|-------------|

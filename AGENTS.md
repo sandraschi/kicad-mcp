@@ -1,6 +1,6 @@
 # kicad-mcp Agent Context
 
-Fleet MCP server for KiCad PCB/schematic automation. **v0.3.0** adds hybrid install support.
+Fleet MCP server for KiCad PCB/schematic automation. **v0.3.1**, hybrid install support.
 
 ## Hybrid KiCad (read first)
 
@@ -15,13 +15,14 @@ Probe: `uv run python -m kicad_mcp.scripts.probe_ipc_headless`
 
 Status tool: `kicad_status` → check `crud_backend` (`ipc` | `tcp` | `none`).
 
-## Key modules (v0.3.0)
+## Key modules
 
 | Path | Role |
 |------|------|
 | `src/kicad_mcp/kicad_install.py` | CLI discovery, stable vs IPC resolution |
 | `src/kicad_mcp/ipc_backend.py` | Headless kipy session |
 | `src/kicad_mcp/crud_router.py` | IPC vs TCP dispatch |
+| `src/kicad_mcp/kicad_files.py` | Reads boards, schematics and the installed libraries |
 | `src/kicad_mcp/tools/pcb.py` | PCB MCP tools |
 | `src/kicad_mcp/kc_bridge.py` | Legacy TCP bridge (KiCad GUI) |
 

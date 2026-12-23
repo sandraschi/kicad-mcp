@@ -1,6 +1,6 @@
 # Tool Catalog
 
-39 MCP tools across 6 categories. All tools use SOTA docstring protocol:
+50 KiCad tools across 6 categories, plus 9 for fabrication and review records. All tools use SOTA docstring protocol:
 `Annotated[T, Field(description="...")]` parameter docs, no `Args:` blocks,
 `## Return Format` and `## Examples` sections.
 
@@ -11,11 +11,11 @@
 | Tool | Annotation | Backend | Description |
 |------|-----------|---------|-------------|
 | `pcb_load` | READ_ONLY | bridge / state | Load a .kicad_pcb file |
-| `pcb_info` | READ_ONLY | bridge / kicad-cli | Board metadata, layers, counts |
-| `pcb_list_components` | READ_ONLY | bridge / kicad-cli | All footprints with ref/value/position |
-| `pcb_list_nets` | READ_ONLY | bridge only | All nets with pad connections |
-| `pcb_list_tracks` | READ_ONLY | bridge only | All tracks/vias with coordinates |
-| `pcb_get_component` | READ_ONLY | bridge only | Single component with pads/nets |
+| `pcb_info` | READ_ONLY | bridge / board file | Board metadata, layers, counts |
+| `pcb_list_components` | READ_ONLY | bridge / board file | All footprints with ref/value/position |
+| `pcb_list_nets` | READ_ONLY | bridge / board file | All nets with pad connections |
+| `pcb_list_tracks` | READ_ONLY | bridge / board file | All tracks/vias with coordinates |
+| `pcb_get_component` | READ_ONLY | bridge / board file | Single component with pads/nets |
 | `pcb_drc` | READ_ONLY | bridge / kicad-cli | Design rule check violations |
 
 ### Manufacturing Export
@@ -43,15 +43,24 @@
 | `pcb_save` | MUTATING | Persist board to file |
 | `pcb_set_board_outline` | MUTATING | Define board edge polygon |
 
-## Schematic Operations (8 tools)
+## Schematic Operations (12 tools)
 
 ### Inspection
 
 | Tool | Annotation | Description |
 |------|-----------|-------------|
 | `sch_load` | READ_ONLY | Load a .kicad_sch file |
-| `sch_info` | READ_ONLY | Sheet/symbol/net metadata |
+| `sch_info` | READ_ONLY | Sheet, symbol, wire and label counts |
 | `sch_erc` | READ_ONLY | Electrical rules check |
+
+### Editing
+
+| Tool | Annotation | Description |
+|------|-----------|-------------|
+| `sch_add_wire` | MUTATING | Add a wire segment |
+| `sch_add_label` | MUTATING | Add a local, global or hierarchical label |
+| `sch_add_component` | MUTATING | Place a library symbol |
+| `sch_annotate` | MUTATING | Number symbols that have no reference yet |
 
 ### Export
 
@@ -80,7 +89,7 @@
 | `fp_export_svg` | MUTATING | Export footprint as SVG |
 | `sym_export_svg` | MUTATING | Export symbol as SVG |
 
-## Marketplace Operations (5 tools)
+## Marketplace Operations (7 tools)
 
 | Tool | Annotation | Source | Description |
 |------|-----------|--------|-------------|
@@ -89,6 +98,8 @@
 | `marketplace_download` | MUTATING | GitHub/Kitspace/SnapEDA | Download to uploads/ |
 | `parts_search` | READ_ONLY | SnapEDA + built-in | Search components |
 | `parts_missing` | READ_ONLY | PCB s-expr | Find missing footprints |
+| `boards_search` | READ_ONLY | GitHub | Search simple board projects |
+| `boards_download` | MUTATING | GitHub | Download a repository's KiCad files to uploads/ |
 
 ## System Operations (2 tools)
 
@@ -96,6 +107,11 @@
 |------|-----------|-------------|
 | `kicad_status` | READ_ONLY | KiCad version, bridge mode, uptime |
 | `kicad_supported_commands` | READ_ONLY | List kicad-cli commands |
+
+## Fabrication and review records (9 tools)
+
+Generated from the REST routes, so their names are long (`fab_export_api_v1_fab_export_post`, `review_create_api_v1_review_create_post`, ...). They zip Gerbers and keep order
+records and board annotations on this PC. Nothing is sent to a manufacturer. `review_ai_audit_api_v1_review` answers `not_implemented`.
 
 ## Annotations Legend
 

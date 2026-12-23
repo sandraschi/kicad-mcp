@@ -111,7 +111,7 @@ PCB design follows a well-defined pipeline. Here's exactly how it works and what
 - `bom_generate("design.kicad_pcb")` — bill of materials
 - Zip and prepare for ordering via the Fab page
 
-**Automation level:** ✅ Fully automated. The web dashboard's Fab page even tracks order history.
+**Automation level:** ✅ Fully automated. The web dashboard's Fab page zips the Gerbers and keeps order records on your PC; you upload the ZIP to the manufacturer yourself.
 
 ---
 
@@ -135,7 +135,7 @@ Works headless, but you need to provide coordinates. Better flow:
 
 ### "Review my board for manufacturing issues"
 
-The design review page runs an AI audit that checks common DFM (Design for Manufacturing) rules — clearance, silkslap, via-in-pad, thermal relief, etc.
+Run `pcb_drc`, KiCad's own design rule check. An AI audit for manufacturing rules is not implemented; the design review page keeps your annotations.
 
 ---
 
@@ -143,11 +143,11 @@ The design review page runs an AI audit that checks common DFM (Design for Manuf
 
 | Category | What they do |
 |----------|-------------|
-| **PCB** (21 tools) | Load boards, inspect, DRC, export (Gerber/STEP/PDF/SVG/GLB/ODB++/IPC-2581), place components, route tracks, add vias |
-| **Schematic** (8 tools) | Load schematics, inspect, ERC, export netlist/PDF/SVG |
+| **PCB** (22 tools) | Load boards, inspect, DRC, export (Gerber/STEP/PDF/SVG/GLB/ODB++/IPC-2581), place components, route tracks, add vias |
+| **Schematic** (12 tools) | Load schematics, inspect, ERC, add wires, labels and symbols, export netlist/PDF/SVG |
 | **BOM** (1 tool) | Generate bill of materials |
 | **Library** (6 tools) | Search footprints and symbols, export SVG previews |
-| **Marketplace** (5 tools) | Search GitHub/Kitspace/SnapEDA, download parts |
+| **Marketplace** (7 tools) | Search GitHub/Kitspace/SnapEDA, download parts |
 | **System** (2 tools) | Check KiCad status, list supported commands |
 
 Full reference: [TOOLS.md](TOOLS.md)

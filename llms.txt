@@ -1,9 +1,9 @@
 # KiCad MCP — LLM Context
 
 KiCad MCP is a FastMCP 3.2 server for AI-driven PCB/schematic automation on KiCad EDA.
-**39 MCP tools** across 6 categories. **Version 0.3.0** adds hybrid KiCad install (stable 10.x exports + 11 nightly headless IPC CRUD).
+**50 KiCad tools** across 6 categories, plus 9 for fabrication and review records. **Version 0.3.1.** Hybrid KiCad install (stable 10.x exports + 11 nightly headless IPC CRUD).
 
-## Hybrid architecture (v0.3.0)
+## Hybrid architecture
 
 ```
 MCP/REST → crud_router OR run_kicad_cli
@@ -32,8 +32,9 @@ Doc: `docs/NIGHTLY_HEADLESS.md`
 | `src/kicad_mcp/ipc_backend.py` | Headless IPC session (kipy) |
 | `src/kicad_mcp/crud_router.py` | CRUD backend dispatch |
 | `src/kicad_mcp/kc_bridge.py` | Legacy TCP JSON-RPC bridge (pcbnew GUI) |
-| `src/kicad_mcp/tools/pcb.py` | 17 PCB tools |
-| `src/kicad_mcp/tools/schematic.py` | 8 schematic tools |
+| `src/kicad_mcp/kicad_files.py` | Reads boards, schematics and the installed libraries |
+| `src/kicad_mcp/tools/pcb.py` | 22 PCB tools |
+| `src/kicad_mcp/tools/schematic.py` | 12 schematic tools |
 | `src/kicad_mcp/scripts/probe_ipc_headless.py` | Hybrid install diagnostic |
 | `docs/NIGHTLY_HEADLESS.md` | Hybrid install guide |
 | `webapp/` | React 19 dashboard |
@@ -46,6 +47,7 @@ Doc: `docs/NIGHTLY_HEADLESS.md`
 | 11016 | Backend (FastAPI + FastMCP) |
 | 11017 | Frontend (Vite dev) |
 | 11018 | Legacy KiCad TCP bridge |
+| 11280 | Backend of the installed desktop app |
 
 ## Quick Start
 
@@ -56,15 +58,15 @@ just serve
 # http://localhost:11017
 ```
 
-## kicad_status fields (v0.3.0)
+## kicad_status fields
 
 `kicad_cli_path`, `kicad_ipc_cli_path`, `version`, `kicad_ipc_version`, `ipc_api_server`, `ipc_python_installed`, `crud_backend`, `bridge_mode` (alias), `work_dir`, `uptime_s`
 
 ## Tool Categories
 
-- PCB (17): load, info, list, DRC, exports, place/track/via/save/outline (CRUD needs ipc or tcp)
-- Schematic (8): load, info, ERC, exports
-- BOM (1), Library (6), Marketplace (5), System (2)
+- PCB (22): load, info, list, DRC, exports, place/track/via/save/outline (CRUD needs ipc or tcp)
+- Schematic (12): load, info, ERC, add wire/label/component, annotate, exports
+- BOM (1), Library (6), Marketplace (7), System (2)
 
 ## Install extras
 
@@ -77,4 +79,4 @@ uv sync --extra dev    # pytest, ruff
 
 - Use board **copies** for CRUD experiments (11 nightly may upgrade file format).
 - Manufacturing exports always use stable CLI, not IPC.
-- `pcb_place_component` IPC not wired in v0.3.0 — use TCP bridge if needed.
+- `pcb_place_component` IPC not wired - use TCP bridge if needed.

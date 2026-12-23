@@ -13,15 +13,18 @@ Think of it as a **co-pilot for PCB design**: Claude can run DRC checks, export 
 
 ---
 
-## Quick Start
+## Install
 
-```powershell
-just bootstrap   # install dependencies
-just serve       # start server on port 11016
-# Open http://localhost:11017 for the web dashboard
-```
+**Windows desktop app (with the dashboard):** download `kicad-mcp-0.3.1-setup.exe` from
+[Releases](https://github.com/sandraschi/kicad-mcp/releases/latest) and run it. The installer is unsigned, so
+Windows SmartScreen may warn you: click **More info**, then **Run anyway**. The app runs its own backend on
+`127.0.0.1:11280`, so it does not collide with a copy started from source.
+
+**Claude Desktop only:** download `kicad-mcp-0.3.1.mcpb` from the same page and drag it onto Claude.
 
 Requires [KiCad](https://www.kicad.org/download/) installed separately (stable 10.x for exports, optional 11 nightly for live board editing).
+
+Running from source: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ---
 
@@ -35,8 +38,8 @@ Requires [KiCad](https://www.kicad.org/download/) installed separately (stable 1
 | "Generate a BOM" | Parses schematic, outputs CSV/JSON | ❌ |
 | "Place a 0.1uF cap at 50mm, 30mm" | IPC headless modifies board file | ❌ |
 | "Route a track between these pads" | IPC headless adds the track | ❌ |
-| "What's on my schematic?" | Reads netlist, returns component list | ❌ |
-| "Audit my board for DFM issues" | AI analyzes board, suggests fixes | ❌ |
+| "What's on my schematic?" | Reads the schematic file, returns sheet, symbol and wire counts | ❌ |
+| "Audit my board for DFM issues" | Not implemented; `pcb_drc` runs KiCad's own rule check | ❌ |
 
 **Most operations run headless.** The only time KiCad's GUI opens is if you use the legacy TCP bridge mode (fallback for older KiCad versions). See [How it works](docs/HOW_IT_WORKS.md#headless-vs-gui).
 
@@ -64,7 +67,9 @@ Each step has MCP tools to automate it:
 
 ## Web Dashboard
 
-A React + Three.js webapp provides a [board marketplace](docs/BOARD_MARKETPLACE.md) (browse & download KiCad projects from GitHub), 3D board viewer, AI chat (PCB design co-pilot), fabrication pipeline with order tracking, design review with annotations, and a parametric component browser. Access at `http://localhost:11017`.
+A React + Three.js webapp provides a [board marketplace](docs/BOARD_MARKETPLACE.md) (browse & download KiCad projects from GitHub), 3D board viewer, AI chat (PCB design co-pilot), Gerber export with order records kept on your PC (nothing is sent to a manufacturer), design review with annotations, and a search over the installed footprints and symbols. Access at `http://localhost:11017`.
+
+Not implemented: AI audit of a board, and manufacturer, stock, price or datasheet data for parts.
 
 ---
 
@@ -81,7 +86,8 @@ KiCad is the **only** EDA tool with a full headless CLI (`kicad-cli`). Altium, A
 | [INSTALL.md](INSTALL.md) | Installing KiCad, dependencies, configuration |
 | [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) | Headless vs GUI, schematic→board flow, automation level |
 | [docs/BOARD_MARKETPLACE.md](docs/BOARD_MARKETPLACE.md) | Browse and download KiCad projects from GitHub |
-| [docs/TOOLS.md](docs/TOOLS.md) | All 41 MCP tools by category |
+| [docs/TOOLS.md](docs/TOOLS.md) | The MCP tools by category |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running from source, tests, building the installer |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code structure, IPC vs TCP, lifespan |
 | [docs/API.md](docs/API.md) | REST + MCP API reference |
 | [docs/NIGHTLY_HEADLESS.md](docs/NIGHTLY_HEADLESS.md) | Setting up KiCad 11 nightly for headless IPC |
