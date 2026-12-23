@@ -7,6 +7,7 @@ Supports grouping, sorting, and supplier field extraction.
 Registered via register_bom_tools(mcp, **deps) - called from server.py.
 """
 
+import asyncio
 import csv
 import json
 import logging
@@ -16,6 +17,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from kicad_mcp import kicad_files
 from kicad_mcp.tools._annotations import MUTATING as _MUTATING
 
 logger = logging.getLogger("kicad-mcp.bom")
@@ -52,72 +54,71 @@ def register_bom_tools(
         await bom_generate(file_name="amplifier.kicad_sch", output_format="csv")
         """
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
-        bom_csv = os.path.join(output_dir, "bom_temp.csv")
+        if not os.path.isfile(path):
+            return {"success": False, "message": f"File not found: {file_name}", "data": None}
 
-        result = await run_kicad_cli(
-            ["pcb" if file_name.endswith(".kicad_pcb") else "sch", "export", "python-bom", path, "--output", bom_csv]
-        )
+        # One row per component: reference, value, footprint.
+        if file_name.endswith(".kicad_pcb"):
+            try:
+                parts = await asyncio.to_thread(kicad_files.board_components, path)
+            except (ValueError, IndexError, UnicodeDecodeError) as e:
+                return {"success": False, "message": f"Could not read {file_name}: {e}", "data": None}
+            rows = [
+                {
+                    "reference": p["reference"],
+                    "value": p["value"],
+                    "footprint": f"{p['library']}:{p['footprint']}" if p["library"] else p["footprint"],
+                }
+                for p in parts
+            ]
+        else:
+            bom_csv = os.path.join(output_dir, "bom_temp.csv")
+            fields = "Reference,Value,Footprint"
+            labels = fields.lower()
+            result = await run_kicad_cli(
+                ["sch", "export", "bom", path, "--fields", fields, "--labels", labels, "--output", bom_csv]
+            )
+            if not result["success"] or not os.path.isfile(bom_csv):
+                return {"success": False, "message": result.get("stderr") or "BOM export failed", "data": None}
+            with open(bom_csv, newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
 
-        if not result["success"] or not os.path.isfile(bom_csv):
-            return {"success": False, "message": "BOM export failed", "data": None}
-
-        rows = []
-        with open(bom_csv, newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                rows.append(row)
-
-        if not rows:
-            return {"success": True, "data": {"total_components": 0, "unique_values": 0, "bom": []}}
-
-        # Detect column names (KiCad BOM format varies)
-        ref_col = next((c for c in rows[0] if c.lower() in ("reference", "ref", "references", "refs")), None)
-        val_col = next((c for c in rows[0] if c.lower() in ("value", "val")), None)
-        fp_col = next((c for c in rows[0] if c.lower() in ("footprint", "fp", "package")), None)
-
-        total = 0
-        if group_by == "value" and val_col:
+        total = len(rows)
+        if group_by in ("value", "footprint"):
             grouped = defaultdict(list)
             for row in rows:
-                refs = row.get(ref_col, "").split(",") if ref_col else ["?"]
-                grouped[row.get(val_col, "Unknown")].extend([r.strip() for r in refs])
-                total += len(refs)
-            bom = [{"value": k, "references": v, "quantity": len(v)} for k, v in sorted(grouped.items())]
-        elif group_by == "footprint" and fp_col:
-            grouped = defaultdict(list)
-            for row in rows:
-                refs = row.get(ref_col, "").split(",") if ref_col else ["?"]
-                grouped[row.get(fp_col, "Unknown")].extend([r.strip() for r in refs])
-                total += len(refs)
-            bom = [{"footprint": k, "references": v, "quantity": len(v)} for k, v in sorted(grouped.items())]
+                grouped[row[group_by]].append(row["reference"])
+            bom = [{group_by: k, "references": v, "quantity": len(v)} for k, v in sorted(grouped.items())]
         else:
             bom = rows
-            total = len(rows)
+        unique_values = len({row["value"] for row in rows})
 
         if output_format == "json":
             json_path = os.path.join(output_dir, "bom_output.json")
-            with open(json_path, "w") as f:
+            with open(json_path, "w", encoding="utf-8") as f:
                 json.dump(bom, f, indent=2)
             return {
                 "success": True,
-                "data": {"total_components": total, "unique_values": len(bom), "bom_path": json_path},
+                "data": {"total_components": total, "unique_values": unique_values, "bom_path": json_path},
             }
         elif output_format == "grouped_json":
-            return {"success": True, "data": {"total_components": total, "unique_values": len(bom), "bom": bom}}
+            return {"success": True, "data": {"total_components": total, "unique_values": unique_values, "bom": bom}}
         else:
             csv_path = os.path.join(output_dir, "bom_output.csv")
-            if bom and isinstance(bom[0], dict):
-                with open(csv_path, "w", newline="") as f:
-                    writer = csv.DictWriter(f, fieldnames=bom[0].keys())
-                    writer.writeheader()
-                    writer.writerows(bom)
-                return {
-                    "success": True,
-                    "data": {"total_components": total, "unique_values": len(bom), "bom_path": csv_path},
-                }
+            columns = (
+                [group_by, "references", "quantity"]
+                if group_by in ("value", "footprint")
+                else ["reference", "value", "footprint"]
+            )
+            with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(
+                    {**row, "references": " ".join(row["references"])} if "references" in row else row for row in bom
+                )
             return {
                 "success": True,
-                "data": {"total_components": total, "unique_values": len(bom), "bom_path": bom_csv},
+                "data": {"total_components": total, "unique_values": unique_values, "bom_path": csv_path},
             }
 
     return {"bom_generate": bom_generate}

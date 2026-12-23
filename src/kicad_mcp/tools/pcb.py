@@ -7,17 +7,22 @@ DRC checking, and manufacturing export (STEP, Gerber).
 Registered via register_pcb_tools(mcp, **deps) - called from server.py.
 """
 
+import asyncio
 import json
 import logging
 import os
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field
 
+from kicad_mcp import kicad_files
 from kicad_mcp.tools._annotations import MUTATING as _MUTATING
 from kicad_mcp.tools._annotations import READ_ONLY as _READ_ONLY
 
 logger = logging.getLogger("kicad-mcp.pcb")
+
+# What "common" means in the layer arguments; kicad-cli wants an explicit list.
+_COMMON_LAYERS = "F.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts"
 
 
 def register_pcb_tools(
@@ -34,6 +39,27 @@ def register_pcb_tools(
 
     def _has_crud() -> bool:
         return state.get("crud_backend") in {"ipc", "tcp"}
+
+    async def _from_file(file_name: str, reader, *args) -> tuple[Any, dict | None]:
+        """Run a kicad_files reader on a board. Returns (result, None) or (None, error response)."""
+        name = file_name or state.get("pcb_loaded") or ""
+        if not name:
+            return None, {"success": False, "message": "No board loaded", "data": None}
+        path = os.path.join(upload_dir, name) if not os.path.isabs(name) else name
+        if not os.path.isfile(path):
+            return None, {"success": False, "message": f"File not found: {name}", "data": None}
+        try:
+            return await asyncio.to_thread(reader, path, *args), None
+        except (ValueError, IndexError, UnicodeDecodeError) as e:
+            return None, {"success": False, "message": f"Could not read {name}: {e}", "data": None}
+
+    async def _layer_args(path: str, layers: str) -> list[str]:
+        """--layers for a single-file plot. KiCad 10 requires both flags."""
+        if not layers or layers == "common":
+            layers = _COMMON_LAYERS
+        elif layers == "all":
+            layers = ",".join(await asyncio.to_thread(kicad_files.board_layers, path))
+        return ["--mode-single", "--layers", layers]
 
     # ── pcb_load ────────────────────────────────────────────────────────
 
@@ -89,22 +115,14 @@ def register_pcb_tools(
             file_name = state.get("pcb_loaded", "")
             if not file_name:
                 return {"success": False, "message": "No board loaded", "data": None}
-        path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
 
         if _has_crud():
             resp = await crud_send("pcb_info", {})
             if resp.get("success"):
                 return resp
 
-        # Fallback: use kicad-cli
-        result = await run_kicad_cli(["pcb", "info", path])
-        if result["success"]:
-            try:
-                data = json.loads(result["stdout"])
-                return {"success": True, "data": data}
-            except json.JSONDecodeError:
-                return {"success": True, "data": {"raw": result["stdout"]}}
-        return {"success": False, "message": result.get("stderr", "Failed to get board info"), "data": None}
+        data, error = await _from_file(file_name, kicad_files.board_info)
+        return error or {"success": True, "data": data}
 
     # ── pcb_list_components ─────────────────────────────────────────────
 
@@ -128,30 +146,10 @@ def register_pcb_tools(
         if not file_name:
             file_name = state.get("pcb_loaded", "")
         if not file_name:
-            return {"success": False, "message": "No board loaded and bridge unavailable", "data": None}
+            return {"success": False, "message": "No board loaded", "data": None}
 
-        path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
-        result = await run_kicad_cli(
-            ["pcb", "export", "bom", path, "--output", os.path.join(output_dir, "bom_temp.csv")]
-        )
-        if result["success"]:
-            import csv
-
-            bom_path = os.path.join(output_dir, "bom_temp.csv")
-            components = []
-            if os.path.isfile(bom_path):
-                with open(bom_path, newline="") as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
-                        components.append(
-                            {
-                                "reference": row.get("Reference", row.get("Ref", "")),
-                                "value": row.get("Value", ""),
-                                "footprint": row.get("Footprint", ""),
-                            }
-                        )
-                return {"success": True, "data": {"components": components, "count": len(components)}}
-        return {"success": False, "message": "Bridge unavailable and kicad-cli BOM export failed", "data": None}
+        data, error = await _from_file(file_name, kicad_files.board_components)
+        return error or {"success": True, "data": {"components": data, "count": len(data)}}
 
     # ── pcb_list_nets ─────────────────────────────────────────────────
 
@@ -171,11 +169,8 @@ def register_pcb_tools(
             resp = await crud_send("pcb_list_nets", {})
             if resp.get("success"):
                 return resp
-        return {
-            "success": False,
-            "message": "Requires IPC headless or TCP bridge - see docs/NIGHTLY_HEADLESS.md",
-            "data": None,
-        }
+        data, error = await _from_file(file_name, kicad_files.board_nets)
+        return error or {"success": True, "data": {"nets": data, "count": len(data)}}
 
     # ── pcb_list_tracks ───────────────────────────────────────────────
 
@@ -195,17 +190,15 @@ def register_pcb_tools(
             resp = await crud_send("pcb_list_tracks", {})
             if resp.get("success"):
                 return resp
-        return {
-            "success": False,
-            "message": "Requires IPC headless or TCP bridge - see docs/NIGHTLY_HEADLESS.md",
-            "data": None,
-        }
+        data, error = await _from_file(file_name, kicad_files.board_tracks)
+        return error or {"success": True, "data": {"tracks": data, "count": len(data)}}
 
     # ── pcb_get_component ─────────────────────────────────────────────
 
     @mcp.tool(annotations=_READ_ONLY, version="0.1.0")
     async def pcb_get_component(
         reference: Annotated[str, Field(description="Component reference designator (e.g. 'R1', 'U3').")],
+        file_name: Annotated[str, Field(description="KiCad PCB filename (uses last loaded if empty).")] = "",
     ) -> dict:
         """Get detailed info for a single component including pad positions and nets.
 
@@ -217,12 +210,14 @@ def register_pcb_tools(
         """
         if _has_crud():
             resp = await crud_send("pcb_get_component", {"reference": reference})
-            return resp
-        return {
-            "success": False,
-            "message": "Requires IPC headless or TCP bridge - see docs/NIGHTLY_HEADLESS.md",
-            "data": None,
-        }
+            if resp.get("success"):
+                return resp
+        data, error = await _from_file(file_name, kicad_files.board_component, reference)
+        if error:
+            return error
+        if data is None:
+            return {"success": False, "message": f"No component {reference} on the board", "data": None}
+        return {"success": True, "data": data}
 
     # ── pcb_drc ────────────────────────────────────────────────────────
 
@@ -414,10 +409,7 @@ def register_pcb_tools(
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
         output_path = os.path.join(output_dir, output_name)
         args = ["pcb", "export", "dxf", path, "--output", output_path]
-        if layers == "common":
-            args.append("--common-layers")
-        elif layers != "all":
-            args.extend(["--layers", layers])
+        args.extend([*await _layer_args(path, layers), "--output-units", "mm"])
         result = await run_kicad_cli(args)
         if result["success"] and os.path.isfile(output_path):
             return {
@@ -437,8 +429,11 @@ def register_pcb_tools(
     @mcp.tool(annotations=_MUTATING, version="0.1.0")
     async def pcb_export_svg(
         file_name: Annotated[str, Field(description="KiCad PCB filename.")],
-        output_name: Annotated[str, Field(description="Output SVG filename (per-layer if multiple).")] = "board.svg",
-        layers: Annotated[str, Field(description="Comma-separated layers or 'all'.")] = "all",
+        output_name: Annotated[str, Field(description="Output SVG filename.")] = "board.svg",
+        layers: Annotated[
+            str,
+            Field(description="Comma-separated layers, 'common' (copper, silkscreen, outline) or 'all'."),
+        ] = "common",
     ) -> dict:
         """Export PCB layers as SVG for documentation.
 
@@ -451,24 +446,14 @@ def register_pcb_tools(
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
         output_path = os.path.join(output_dir, output_name)
         args = ["pcb", "export", "svg", path, "--output", output_path]
-        if layers and layers != "all":
-            args.extend(["--layers", layers])
+        # Only the board area, without the drawing sheet.
+        args.extend([*await _layer_args(path, layers), "--page-size-mode", "2", "--exclude-drawing-sheet"])
         result = await run_kicad_cli(args)
-        if result["success"]:
-            if os.path.isfile(output_path):
-                return {
-                    "success": True,
-                    "output": output_name,
-                    "data": {"path": output_path, "size_kb": os.path.getsize(output_path) / 1024},
-                }
+        if result["success"] and os.path.isfile(output_path):
             return {
                 "success": True,
-                "data": {
-                    "raw_stdout": result.get("stdout", ""),
-                    "files": [f for f in os.listdir(os.path.dirname(output_path)) if f.endswith(".svg")]
-                    if os.path.isdir(os.path.dirname(output_path))
-                    else [],
-                },
+                "output": output_name,
+                "data": {"path": output_path, "size_kb": os.path.getsize(output_path) / 1024},
             }
         return {
             "success": False,
@@ -483,6 +468,10 @@ def register_pcb_tools(
     async def pcb_export_pdf(
         file_name: Annotated[str, Field(description="KiCad PCB filename.")],
         output_name: Annotated[str, Field(description="Output PDF filename.")] = "board.pdf",
+        layers: Annotated[
+            str,
+            Field(description="Comma-separated layers, 'common' (copper, silkscreen, outline) or 'all'."),
+        ] = "common",
     ) -> dict:
         """Export the PCB as a PDF document.
 
@@ -494,7 +483,9 @@ def register_pcb_tools(
         """
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
         output_path = os.path.join(output_dir, output_name)
-        result = await run_kicad_cli(["pcb", "export", "pdf", path, "--output", output_path])
+        result = await run_kicad_cli(
+            ["pcb", "export", "pdf", path, "--output", output_path, *await _layer_args(path, layers)]
+        )
         if result["success"] and os.path.isfile(output_path):
             return {
                 "success": True,
@@ -588,7 +579,9 @@ def register_pcb_tools(
         """
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
         output_path = os.path.join(output_dir, output_name)
-        result = await run_kicad_cli(["pcb", "export", "ipc2581", path, "--output", output_path, "--version", version])
+        result = await run_kicad_cli(
+            ["pcb", "export", "ipc2581", path, "--output", output_path, "--version", version.upper()]
+        )
         if result["success"] and os.path.isfile(output_path):
             return {
                 "success": True,

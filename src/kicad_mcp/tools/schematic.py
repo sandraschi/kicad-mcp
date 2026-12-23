@@ -7,13 +7,18 @@ ERC checking, and netlist export.
 Registered via register_schematic_tools(mcp, **deps) - called from server.py.
 """
 
+import asyncio
 import json
 import logging
 import os
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
 
+from kicad_mcp import kicad_files
 from kicad_mcp.tools._annotations import MUTATING as _MUTATING
 from kicad_mcp.tools._annotations import READ_ONLY as _READ_ONLY
 
@@ -63,6 +68,33 @@ def register_schematic_tools(
             "data": {"kicad_cli_stderr": check.get("stderr", "")},
         }
 
+    async def _export_sheets(kind: str, path: str, output_name: str) -> dict:
+        """Plot every sheet. kicad-cli takes a folder and names the files itself, root sheet = project name."""
+        stem, ext = os.path.splitext(output_name)
+        with tempfile.TemporaryDirectory(dir=output_dir) as tmp:
+            result = await run_kicad_cli(["sch", "export", kind, path, "--output", tmp])
+            root = Path(tmp) / f"{Path(path).stem}.{kind}"
+            if not result["success"] or not root.is_file():
+                return {
+                    "success": False,
+                    "message": result.get("stderr") or f"{kind.upper()} export failed",
+                    "output": output_name,
+                    "data": None,
+                }
+            files = [output_name]
+            for sheet in sorted(Path(tmp).glob(f"*.{kind}")):
+                name = output_name
+                if sheet != root:
+                    name = f"{stem}-{sheet.stem.removeprefix(root.stem + '-')}{ext}"
+                    files.append(name)
+                shutil.move(sheet, os.path.join(output_dir, name))
+        output_path = os.path.join(output_dir, output_name)
+        return {
+            "success": True,
+            "output": output_name,
+            "data": {"path": output_path, "size_kb": os.path.getsize(output_path) / 1024, "files": files},
+        }
+
     # ── sch_load ────────────────────────────────────────────────────────
 
     @mcp.tool(annotations=_READ_ONLY, version="0.1.0")
@@ -92,10 +124,10 @@ def register_schematic_tools(
     async def sch_info(
         file_name: Annotated[str, Field(description="KiCad schematic filename (uses last loaded if empty).")] = "",
     ) -> dict:
-        """Get schematic metadata: sheet count, symbol count, net count.
+        """Get schematic metadata: sheets, symbols, wires and labels over the whole hierarchy.
 
         ## Return Format
-        {"success": bool, "data": {"sheets": int, "symbols": int, "nets": int, ...}}
+        {"success": bool, "data": {"sheets": int, "symbols": int, "wires": int, "labels": int, ...}}
 
         ## Examples
         await sch_info(file_name="amplifier.kicad_sch")
@@ -106,14 +138,13 @@ def register_schematic_tools(
             return {"success": False, "message": "No schematic loaded", "data": None}
 
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
-        result = await run_kicad_cli(["sch", "info", path])
-        if result["success"]:
-            try:
-                data = json.loads(result["stdout"])
-                return {"success": True, "data": data}
-            except json.JSONDecodeError:
-                return {"success": True, "data": {"raw": result["stdout"]}}
-        return {"success": False, "message": result.get("stderr", "Failed to get schematic info"), "data": None}
+        if not os.path.isfile(path):
+            return {"success": False, "message": f"File not found: {file_name}", "data": None}
+        try:
+            data = await asyncio.to_thread(kicad_files.schematic_info, path)
+        except (ValueError, IndexError, UnicodeDecodeError) as e:
+            return {"success": False, "message": f"Could not read {file_name}: {e}", "data": None}
+        return {"success": True, "data": data}
 
     # ── sch_erc ─────────────────────────────────────────────────────────
 
@@ -467,24 +498,7 @@ def register_schematic_tools(
         await sch_export_svg(file_name="amplifier.kicad_sch")
         """
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
-        output_path = os.path.join(output_dir, output_name)
-        result = await run_kicad_cli(["sch", "export", "svg", path, "--output", output_path])
-        if result["success"]:
-            if os.path.isfile(output_path):
-                return {
-                    "success": True,
-                    "output": output_name,
-                    "data": {"path": output_path, "size_kb": os.path.getsize(output_path) / 1024},
-                }
-            svg_dir = os.path.dirname(output_path)
-            svg_files = [f for f in os.listdir(svg_dir) if f.endswith(".svg")] if os.path.isdir(svg_dir) else []
-            return {"success": True, "data": {"files": svg_files, "count": len(svg_files)}}
-        return {
-            "success": False,
-            "message": result.get("stderr", "SVG export failed"),
-            "output": output_name,
-            "data": None,
-        }
+        return await _export_sheets("svg", path, output_name)
 
     # ── sch_export_dxf ──────────────────────────────────────────────────
 
@@ -502,20 +516,7 @@ def register_schematic_tools(
         await sch_export_dxf(file_name="amplifier.kicad_sch")
         """
         path = os.path.join(upload_dir, file_name) if not os.path.isabs(file_name) else file_name
-        output_path = os.path.join(output_dir, output_name)
-        result = await run_kicad_cli(["sch", "export", "dxf", path, "--output", output_path])
-        if result["success"] and os.path.isfile(output_path):
-            return {
-                "success": True,
-                "output": output_name,
-                "data": {"path": output_path, "size_kb": os.path.getsize(output_path) / 1024},
-            }
-        return {
-            "success": False,
-            "message": result.get("stderr", "DXF export failed"),
-            "output": output_name,
-            "data": None,
-        }
+        return await _export_sheets("dxf", path, output_name)
 
     # ── Return tool dict ───────────────────────────────────────────────
 
