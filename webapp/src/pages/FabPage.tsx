@@ -1,6 +1,6 @@
 import { Package, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { apiGet, apiPost } from "../lib/api";
+import { apiGet, apiPost, outputUrl } from "../lib/api";
 
 export default function FabPage() {
   const [orders, setOrders] = useState<any[]>([]);
@@ -12,6 +12,8 @@ export default function FabPage() {
   const [widthMm, setWidthMm] = useState(100);
   const [heightMm, setHeightMm] = useState(100);
   const [exportResult, setExportResult] = useState<any>(null);
+  const [exporting, setExporting] = useState(false);
+  const [orderError, setOrderError] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -26,14 +28,24 @@ export default function FabPage() {
 
   const handleExport = async () => {
     if (!boardName.trim()) return;
+    setExporting(true);
+    setExportResult(null);
     try {
-      const r = await apiPost(
-        `/api/v1/fab/export?board_name=${encodeURIComponent(boardName)}`,
+      const g = await apiPost("/api/v1/control/pcb_export_gerber", {
+        file_name: boardName,
+        output_dir_name: `${boardName.replace(/\./g, "_")}_gerber`,
+      });
+      setExportResult(
+        g.success
+          ? await apiPost(
+              `/api/v1/fab/export?board_name=${encodeURIComponent(boardName)}`,
+            )
+          : { success: false, error: g.message || "Gerber export failed" },
       );
-      setExportResult(r);
     } catch (e) {
       setExportResult({ success: false, error: String(e) });
     }
+    setExporting(false);
   };
 
   const handleOrder = async () => {
@@ -48,15 +60,12 @@ export default function FabPage() {
         width_mm: widthMm,
         height_mm: heightMm,
       });
+      setOrderError("");
       refresh();
-    } catch {}
+    } catch (e) {
+      setOrderError(String(e));
+    }
   };
-
-  const estimatedPrice = (
-    ((widthMm * heightMm) / 10000) *
-    quantity *
-    1.5
-  ).toFixed(2);
 
   return (
     <div data-testid="fab-page">
@@ -77,10 +86,10 @@ export default function FabPage() {
           />
           <button
             onClick={handleExport}
-            disabled={!boardName.trim()}
+            disabled={!boardName.trim() || exporting}
             className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 text-white rounded px-4 py-2 text-sm transition-colors"
           >
-            Export & Zip Gerbers
+            {exporting ? "Exporting..." : "Export & Zip Gerbers"}
           </button>
           {exportResult && (
             <div
@@ -89,13 +98,25 @@ export default function FabPage() {
               {exportResult.success
                 ? `Exported ${exportResult.file_count} files (${(exportResult.size_bytes / 1024).toFixed(1)} KB)`
                 : exportResult.error}
+              {exportResult.success && (
+                <a
+                  className="ml-2 underline"
+                  href={outputUrl(exportResult.zip_path)}
+                >
+                  Download ZIP
+                </a>
+              )}
             </div>
           )}
         </div>
 
         {/* Order form */}
         <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-          <h2 className="text-lg font-semibold mb-3">Place Order</h2>
+          <h2 className="text-lg font-semibold mb-1">Order record</h2>
+          <p className="text-xs text-gray-500 mb-3">
+            Saved on this PC only. Nothing is sent to the manufacturer; upload
+            the ZIP on their site to order and get a price.
+          </p>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <label className="text-gray-500 text-xs">Fab House</label>
@@ -169,26 +190,23 @@ export default function FabPage() {
               />
             </div>
           </div>
-          <div className="mt-3 text-sm text-gray-400">
-            Est. price:{" "}
-            <span className="text-emerald-400 font-mono">
-              ${estimatedPrice}
-            </span>
-          </div>
           <button
             onClick={handleOrder}
             disabled={!boardName.trim()}
             className="mt-3 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 text-white rounded px-4 py-2 text-sm transition-colors w-full"
           >
-            Submit Order
+            Save order record
           </button>
+          {orderError && (
+            <p className="mt-2 text-sm text-red-400">{orderError}</p>
+          )}
         </div>
       </div>
 
       {/* Order history */}
       <div className="mt-6 bg-gray-900 border border-gray-800 rounded-lg p-4">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Order History</h2>
+          <h2 className="text-lg font-semibold">Saved order records</h2>
           <button
             onClick={refresh}
             className="text-gray-400 hover:text-white p-1"
@@ -198,9 +216,7 @@ export default function FabPage() {
           </button>
         </div>
         {orders.length === 0 ? (
-          <p className="text-gray-500 text-sm">
-            No orders yet. Export and submit your first board above.
-          </p>
+          <p className="text-gray-500 text-sm">No order records yet.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -224,7 +240,7 @@ export default function FabPage() {
                   <td className="py-2">{o.quantity}</td>
                   <td className="py-2">
                     <span
-                      className={`text-xs px-1.5 py-0.5 rounded ${o.status === "pending" ? "bg-amber-900/50 text-amber-300" : "bg-emerald-900/50 text-emerald-300"}`}
+                      className={`text-xs px-1.5 py-0.5 rounded ${o.status === "pending" || o.status === "not sent" ? "bg-amber-900/50 text-amber-300" : "bg-emerald-900/50 text-emerald-300"}`}
                     >
                       {o.status}
                     </span>

@@ -9,7 +9,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PcbViewer3D from "../components/PcbViewer3D";
-import { apiGet } from "../lib/api";
+import { apiGet, wsUrl } from "../lib/api";
+import { useConnection } from "../store/connection";
 
 export default function Dashboard() {
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
@@ -17,6 +18,7 @@ export default function Dashboard() {
   const [boardName, setBoardName] = useState("");
   const [wsConnected, setWsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const connected = useConnection((s) => s.state === "connected");
 
   const fetchStatus = useCallback(() => {
     apiGet("/api/v1/status").then(setStatus).catch(console.error);
@@ -26,11 +28,11 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    // The backend of the installed app starts after the page does.
+    if (!connected) return;
     fetchStatus();
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//127.0.0.1:11016/ws/board`;
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl("/ws/board"));
       ws.onopen = () => {
         setWsConnected(true);
         ws.send(JSON.stringify({ type: "subscribe", channel: "board" }));
@@ -42,12 +44,14 @@ export default function Dashboard() {
     return () => {
       wsRef.current?.close();
     };
-  }, [fetchStatus]);
+  }, [fetchStatus, connected]);
 
   const cards = [
     {
       label: "Export CLI",
-      value: status?.kicad_available ? "10.x ready" : "Not Found",
+      value: status?.kicad_available
+        ? `${status.kicad_version || "?"} ready`
+        : "Not Found",
       icon: Wrench,
       color: "emerald",
     },

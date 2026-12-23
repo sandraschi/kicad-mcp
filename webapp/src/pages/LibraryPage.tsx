@@ -1,6 +1,6 @@
-import { ExternalLink, Package, Search, X } from "lucide-react";
+import { Package, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiGet, apiPost } from "../lib/api";
+import { apiPost } from "../lib/api";
 
 export default function LibraryPage() {
   const [query, setQuery] = useState("");
@@ -8,17 +8,15 @@ export default function LibraryPage() {
   const [results, setResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<any>(null);
-  const [detail, setDetail] = useState<any>(null);
+  const [error, setError] = useState("");
   const [filterPkg, setFilterPkg] = useState("");
-  const [filterPinsMin, setFilterPinsMin] = useState("");
-  const [filterPinsMax, setFilterPinsMax] = useState("");
   const detailRef = useRef<HTMLDivElement>(null);
 
   const search = useCallback(async () => {
     if (!query.trim()) return;
     setLoading(true);
     setSelected(null);
-    setDetail(null);
+    setError("");
     const tool =
       mode === "footprint" ? "lib_find_footprint" : "lib_find_symbol";
     try {
@@ -26,31 +24,17 @@ export default function LibraryPage() {
         query,
         limit: 50,
       });
-      const items = res?.data?.footprints || res?.data?.symbols || [];
-      setResults(items.slice(0, 50));
-    } catch {
-      // Fallback: use marketplace search with parametric
-      try {
-        const res = await apiPost("/api/v1/control/marketplace_search", {
-          query,
-          limit: 20,
-        });
-        setResults(res?.data?.results || []);
-      } catch {
-        setResults([]);
-      }
+      setResults(res?.data?.results || []);
+      if (!res?.success) setError(res?.message || "Search failed");
+    } catch (e) {
+      setResults([]);
+      setError(String(e));
     }
     setLoading(false);
   }, [query, mode]);
 
-  const showDetail = useCallback(async (name: string) => {
-    setSelected(name);
-    try {
-      const d = await apiGet(`/api/v1/component/${encodeURIComponent(name)}`);
-      setDetail(d?.data || d);
-    } catch {
-      setDetail({ description: "No details available" });
-    }
+  const showDetail = useCallback((item: any) => {
+    setSelected(item);
     setTimeout(
       () => detailRef.current?.scrollIntoView({ behavior: "smooth" }),
       100,
@@ -58,7 +42,7 @@ export default function LibraryPage() {
   }, []);
 
   const filtered = results.filter((r: any) => {
-    const name = (r.name || r.description || "").toLowerCase();
+    const name = `${r.library}:${r.name}`.toLowerCase();
     if (filterPkg && !name.includes(filterPkg.toLowerCase())) return false;
     return true;
   });
@@ -104,23 +88,9 @@ export default function LibraryPage() {
           </div>
           <input
             className="bg-zinc-800 text-zinc-100 border border-zinc-600 rounded px-2 py-1.5 text-xs w-24"
-            placeholder="Package"
+            placeholder="Name filter"
             value={filterPkg}
             onChange={(e) => setFilterPkg(e.target.value)}
-          />
-          <input
-            className="bg-zinc-800 text-zinc-100 border border-zinc-600 rounded px-2 py-1.5 text-xs w-20"
-            placeholder="Pins min"
-            type="number"
-            value={filterPinsMin}
-            onChange={(e) => setFilterPinsMin(e.target.value)}
-          />
-          <input
-            className="bg-zinc-800 text-zinc-100 border border-zinc-600 rounded px-2 py-1.5 text-xs w-20"
-            placeholder="Pins max"
-            type="number"
-            value={filterPinsMax}
-            onChange={(e) => setFilterPinsMax(e.target.value)}
           />
           <button
             onClick={search}
@@ -135,7 +105,8 @@ export default function LibraryPage() {
         {loading && (
           <div className="text-gray-500 text-sm py-4">Searching...</div>
         )}
-        {!loading && filtered.length === 0 && query && (
+        {error && <div className="text-red-400 text-sm py-4">{error}</div>}
+        {!loading && !error && filtered.length === 0 && query && (
           <div className="text-gray-500 text-sm py-4">
             No components found for "{query}"
           </div>
@@ -147,24 +118,23 @@ export default function LibraryPage() {
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          {filtered.map((r: any, i: number) => {
-            const name =
-              r.name || r.description || r.footprint || `result-${i}`;
+          {filtered.map((r: any) => {
+            const id = `${r.library}:${r.name}`;
+            const active =
+              selected && `${selected.library}:${selected.name}` === id;
             return (
               <button
-                key={name}
-                onClick={() => showDetail(name)}
-                className={`text-left bg-gray-900 border ${selected === name ? "border-emerald-600" : "border-gray-800"} rounded-lg p-3 hover:border-gray-600 transition-colors`}
+                key={id}
+                onClick={() => showDetail(r)}
+                className={`text-left bg-gray-900 border ${active ? "border-emerald-600" : "border-gray-800"} rounded-lg p-3 hover:border-gray-600 transition-colors`}
               >
                 <div className="flex items-center gap-2">
                   <Package className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="text-sm font-mono truncate">{name}</span>
+                  <span className="text-sm font-mono truncate">{r.name}</span>
                 </div>
-                {(r.description || r.manufacturer) && (
-                  <p className="text-xs text-gray-500 mt-1 truncate">
-                    {r.description || r.manufacturer}
-                  </p>
-                )}
+                <p className="text-xs text-gray-500 mt-1 truncate">
+                  {r.library}
+                </p>
               </button>
             );
           })}
@@ -178,65 +148,29 @@ export default function LibraryPage() {
           className="w-80 shrink-0 bg-gray-900 border border-gray-800 rounded-lg p-4 overflow-y-auto max-h-[calc(100vh-12rem)]"
         >
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-sm truncate">{selected}</h2>
+            <h2 className="font-semibold text-sm truncate">{selected.name}</h2>
             <button
-              onClick={() => {
-                setSelected(null);
-                setDetail(null);
-              }}
+              onClick={() => setSelected(null)}
               className="text-gray-500 hover:text-white p-1"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          {detail ? (
-            <div className="space-y-2 text-xs">
-              <div>
-                <span className="text-gray-500">Manufacturer:</span>{" "}
-                <span className="text-gray-200">
-                  {detail.manufacturer || "N/A"}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-500">Package:</span>{" "}
-                <span className="text-gray-200">{detail.package || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">Pins:</span>{" "}
-                <span className="text-gray-200">{detail.pins || "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-gray-500">Description:</span>{" "}
-                <span className="text-gray-200">
-                  {detail.description || "N/A"}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-500">Stock:</span>{" "}
-                <span className="text-gray-200">
-                  {detail.stock?.toLocaleString() || "N/A"}
-                </span>
-              </div>
-              {detail.price_1k && (
-                <div>
-                  <span className="text-gray-500">Price (1k):</span>{" "}
-                  <span className="text-emerald-400">${detail.price_1k}</span>
-                </div>
-              )}
-              {detail.datasheet && (
-                <a
-                  href={detail.datasheet}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1 text-blue-400 hover:text-blue-300 mt-2"
-                >
-                  <ExternalLink className="w-3 h-3" /> Datasheet
-                </a>
-              )}
+          <div className="space-y-2 text-xs">
+            <div>
+              <span className="text-gray-500">Library:</span>{" "}
+              <span className="text-gray-200">{selected.library}</span>
             </div>
-          ) : (
-            <div className="text-gray-500 text-sm">Loading...</div>
-          )}
+            <div>
+              <span className="text-gray-500">KiCad name:</span>{" "}
+              <span className="text-gray-200 font-mono break-all">
+                {selected.library}:{selected.name}
+              </span>
+            </div>
+            <p className="text-gray-500 pt-2">
+              Manufacturer, stock, price and datasheet are not implemented.
+            </p>
+          </div>
         </div>
       )}
     </div>

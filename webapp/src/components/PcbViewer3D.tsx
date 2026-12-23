@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { apiPost } from "../lib/api";
+import { API_BASE, apiPost } from "../lib/api";
+import { useConnection } from "../store/connection";
 
 export default function PcbViewer3D({
   boardName,
@@ -12,22 +13,33 @@ export default function PcbViewer3D({
   const [boards, setBoards] = useState<string[]>([]);
   const [glbUrl, setGlbUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const connected = useConnection((s) => s.state === "connected");
 
   useEffect(() => {
+    if (!connected) return;
     apiPost("/api/v1/board/preview", {})
       .then((d) => {
         if (d.boards) setBoards(d.boards.map((b: any) => b.name));
       })
-      .catch(() => {});
-  }, []);
+      .catch((e) => setError(String(e)));
+  }, [connected]);
 
   const loadBoard = async (name: string) => {
-    setLoading(true);
     onBoardChange(name);
+    setError("");
+    setGlbUrl(null);
+    if (!name) return;
+    setLoading(true);
     try {
-      const r = await apiPost("/api/v1/board/preview", { file_name: name });
-      if (r.success && r.glb_url) setGlbUrl(r.glb_url);
-    } catch {}
+      const r = await apiPost(
+        `/api/v1/board/preview?file_name=${encodeURIComponent(name)}`,
+      );
+      if (r.success) setGlbUrl(`${API_BASE}${r.glb_url}`);
+      else setError(r.error || "3D export failed");
+    } catch (e) {
+      setError(String(e));
+    }
     setLoading(false);
   };
 
@@ -78,9 +90,6 @@ export default function PcbViewer3D({
       dir2.position.set(-50, 30, -50);
       scene.add(dir2);
 
-      // Ground grid
-      scene.add(new THREE.GridHelper(100, 30, 0x333355, 0x222244));
-
       // Load GLB
       try {
         const GLTFMod: any = await import(
@@ -101,38 +110,18 @@ export default function PcbViewer3D({
         gltf.scene.position.sub(center as any);
         const size = box.getSize(new THREE.Vector3()).length();
         if (size > 0) {
-          camera.position.set(size * 2, size * 1.5, size * 2);
+          // KiCad writes metres, so a board is only about 0.1 units wide.
+          camera.position.set(size * 0.8, size * 0.8, size * 0.8);
+          camera.near = size / 100;
+          camera.far = size * 100;
+          camera.updateProjectionMatrix();
+          controls.minDistance = size / 10;
+          controls.maxDistance = size * 10;
           controls.target.set(0, 0, 0);
         }
         scene.add(gltf.scene);
-      } catch {
-        // Fallback: procedural board
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0x0d5e2e,
-          metalness: 0.1,
-          roughness: 0.8,
-        });
-        const board = new THREE.Mesh(new THREE.BoxGeometry(40, 1.6, 30), mat);
-        board.position.y = -0.8;
-        scene.add(board);
-        const traceMat = new THREE.MeshStandardMaterial({
-          color: 0xcd7f32,
-          metalness: 0.7,
-          roughness: 0.3,
-        });
-        for (let i = 0; i < 20; i++) {
-          const t = new THREE.Mesh(
-            new THREE.BoxGeometry(
-              3 + Math.random() * 8,
-              0.1,
-              0.2 + Math.random() * 0.3,
-            ),
-            traceMat,
-          );
-          t.position.set(-15 + Math.random() * 30, 0, -12 + Math.random() * 24);
-          t.rotation.y = Math.random() * Math.PI;
-          scene.add(t);
-        }
+      } catch (e) {
+        setError(`Could not load the 3D model: ${e}`);
       }
 
       function animate() {
@@ -183,6 +172,7 @@ export default function PcbViewer3D({
           <span className="text-xs text-gray-500">Loading GLB...</span>
         )}
       </div>
+      {error && <div className="px-3 pb-2 text-xs text-red-400">{error}</div>}
       <div
         ref={mountRef}
         className="w-full h-72 rounded-lg overflow-hidden bg-zinc-950"

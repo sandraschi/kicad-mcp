@@ -1,6 +1,6 @@
 import { useState } from "react";
 import SvgViewer from "../components/SvgViewer";
-import { apiPost } from "../lib/api";
+import { apiPost, outputUrl } from "../lib/api";
 
 export default function SchematicPage() {
   const [fileName, setFileName] = useState("");
@@ -33,7 +33,7 @@ export default function SchematicPage() {
       });
       setResult(res);
       if (res.success) {
-        setSvgUrl(`/api/v1/download/schematic.svg?dir=outputs&t=${Date.now()}`);
+        setSvgUrl(outputUrl("schematic.svg"));
       }
     } catch (e) {
       setResult({ error: String(e) });

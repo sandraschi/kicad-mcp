@@ -1,5 +1,5 @@
-import { Circle, RefreshCw, Send, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Circle, RefreshCw, Send } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../lib/api";
 
@@ -12,9 +12,6 @@ export default function ReviewPage() {
   const [xMm, setXMm] = useState("0");
   const [yMm, setYMm] = useState("0");
   const [layer, setLayer] = useState("F.Cu");
-  const [auditResult, setAuditResult] = useState<any>(null);
-  const [auditing, setAuditing] = useState(false);
-  const svgRef = useRef<SVGSVGElement>(null);
 
   const refresh = useCallback(async () => {
     if (!id) return;
@@ -44,22 +41,25 @@ export default function ReviewPage() {
     } catch {}
   };
 
-  const runAiAudit = async () => {
-    setAuditing(true);
-    try {
-      const d = await apiPost(`/api/v1/review/${id}/ai-audit`);
-      setAuditResult(d.suggestions || []);
-      refresh();
-    } catch {}
-    setAuditing(false);
-  };
-
   const sevColor: Record<string, string> = {
     critical: "text-red-400",
     major: "text-amber-400",
     minor: "text-blue-400",
     info: "text-gray-400",
   };
+
+  // Fit the plot to the annotations, at least 20 mm wide, same scale on both axes.
+  const xs = annotations.map((a) => a.x_mm);
+  const ys = annotations.map((a) => a.y_mm);
+  const span = annotations.length
+    ? Math.max(
+        20,
+        (Math.max(...xs) - Math.min(...xs)) * 1.4,
+        (Math.max(...ys) - Math.min(...ys)) * 1.4 * 2,
+      )
+    : 20;
+  const midX = xs.length ? (Math.max(...xs) + Math.min(...xs)) / 2 : 0;
+  const midY = ys.length ? (Math.max(...ys) + Math.min(...ys)) / 2 : 0;
 
   return (
     <div data-testid="review-page" className="flex gap-4 h-full">
@@ -77,81 +77,42 @@ export default function ReviewPage() {
           </button>
         </div>
 
-        {/* SVG board representation with annotations */}
+        {/* Annotation positions, to scale */}
         <div className="bg-gray-900 border border-gray-800 rounded-lg p-4 mb-4">
           <svg
-            ref={svgRef}
-            viewBox="0 0 400 300"
+            viewBox={`${midX - span / 2} ${midY - span / 4} ${span} ${span / 2}`}
             className="w-full h-64 bg-zinc-950 rounded"
           >
-            {/* Board outline */}
-            <rect
-              x="50"
-              y="40"
-              width="300"
-              height="220"
-              fill="#0d5e2e"
-              stroke="#1a7a3e"
-              strokeWidth="2"
-              rx="5"
-            />
-            {/* Copper traces */}
-            {[...Array(12)].map((_, i) => (
-              <line
-                key={`t${i}`}
-                x1={60 + Math.random() * 280}
-                y1={50 + Math.random() * 200}
-                x2={60 + Math.random() * 280}
-                y2={50 + Math.random() * 200}
-                stroke="#cd7f32"
-                strokeWidth="1.5"
-                opacity={0.6}
-              />
+            {annotations.map((a) => (
+              <g key={a.id}>
+                <circle
+                  cx={a.x_mm}
+                  cy={a.y_mm}
+                  r={span / 80}
+                  fill="none"
+                  stroke={
+                    a.severity === "critical"
+                      ? "#f87171"
+                      : a.severity === "major"
+                        ? "#fbbf24"
+                        : "#60a5fa"
+                  }
+                  strokeWidth={span / 250}
+                />
+                <text
+                  x={a.x_mm + span / 50}
+                  y={a.y_mm + span / 150}
+                  fill="#e2e8f0"
+                  fontSize={span / 45}
+                >
+                  {a.comment.slice(0, 20)}
+                </text>
+              </g>
             ))}
-            {/* ICs */}
-            {[...Array(4)].map((_, i) => (
-              <rect
-                key={`ic${i}`}
-                x={80 + i * 80}
-                y={80 + (i % 2) * 80}
-                width={30}
-                height={30}
-                fill="#222"
-                stroke="#444"
-                strokeWidth="1"
-                rx="2"
-              />
-            ))}
-            {/* Annotation markers */}
-            {annotations.map((a, i) => {
-              const sx = 50 + ((a.x_mm || i * 30) % 300);
-              const sy = 40 + ((a.y_mm || i * 40) % 220);
-              return (
-                <g key={a.id}>
-                  <circle
-                    cx={sx}
-                    cy={sy}
-                    r="6"
-                    fill="none"
-                    stroke={
-                      a.severity === "critical"
-                        ? "#f87171"
-                        : a.severity === "major"
-                          ? "#fbbf24"
-                          : "#60a5fa"
-                    }
-                    strokeWidth="2"
-                  />
-                  <text x={sx + 8} y={sy + 3} fill="#e2e8f0" fontSize="8">
-                    {a.severity}: {a.comment.slice(0, 20)}
-                  </text>
-                </g>
-              );
-            })}
           </svg>
           <div className="text-xs text-gray-500 mt-2">
-            Click on the board to set annotation coordinates (x, y mm). Board:
-            400x300 viewport.
+            Annotation positions in board millimetres, to scale. The board
+            itself is not drawn here; open it on the PCB page.
           </div>
         </div>
 
@@ -214,27 +175,11 @@ export default function ReviewPage() {
 
       {/* Sidebar */}
       <div className="w-72 shrink-0 space-y-4">
-        {/* AI Audit */}
         <div className="bg-gray-900 border border-gray-800 rounded-lg p-4">
-          <h3 className="text-sm font-semibold mb-3 flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" /> AI Audit
-          </h3>
-          <button
-            onClick={runAiAudit}
-            disabled={auditing}
-            className="w-full bg-amber-700 hover:bg-amber-600 disabled:bg-gray-700 text-white rounded px-3 py-2 text-sm"
-          >
-            {auditing ? "Auditing..." : "Run AI DRC Audit"}
-          </button>
-          {auditResult && (
-            <div className="mt-3 text-xs space-y-1">
-              {auditResult.map((s: string, i: number) => (
-                <p key={i} className="text-gray-300">
-                  • {s}
-                </p>
-              ))}
-            </div>
-          )}
+          <h3 className="text-sm font-semibold mb-2">AI Audit</h3>
+          <p className="text-xs text-gray-500">
+            Not implemented. Run the design rule check on the PCB page instead.
+          </p>
         </div>
 
         {/* Annotation list */}

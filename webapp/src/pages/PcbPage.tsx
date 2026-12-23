@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PcbViewer from "../components/PcbViewer";
-import { apiPost } from "../lib/api";
+import { apiPost, outputUrl } from "../lib/api";
 
 export default function PcbPage() {
   const [fileName, setFileName] = useState("");
@@ -34,7 +34,7 @@ export default function PcbPage() {
       });
       setResult(res);
       if (res.success) {
-        setGlbUrl(`/api/v1/download/preview.glb?dir=outputs&t=${Date.now()}`);
+        setGlbUrl(outputUrl("preview.glb"));
       }
     } catch (e) {
       setResult({ error: String(e) });
@@ -52,7 +52,7 @@ export default function PcbPage() {
       });
       setResult(res);
       if (res.success) {
-        setSvgUrl(`/api/v1/download/preview.svg?dir=outputs&t=${Date.now()}`);
+        setSvgUrl(outputUrl("preview.svg"));
       }
     } catch (e) {
       setResult({ error: String(e) });

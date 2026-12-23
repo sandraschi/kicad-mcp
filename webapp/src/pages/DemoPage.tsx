@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import PcbViewer from "../components/PcbViewer";
-import { apiGet, apiPost } from "../lib/api";
+import { apiGet, apiPost, outputUrl } from "../lib/api";
+import { useConnection } from "../store/connection";
 
 interface DemoStep {
   id: string;
@@ -21,11 +22,19 @@ export default function DemoPage() {
   const [glbUrl, setGlbUrl] = useState("");
   const [serverOk, setServerOk] = useState<boolean | null>(null);
 
+  const [demoError, setDemoError] = useState("");
+  const connected = useConnection((s) => s.state === "connected");
+
   useEffect(() => {
+    if (!connected) return;
     apiGet("/api/v1/status")
       .then((s) => setServerOk(s.kicad_available))
       .catch(() => setServerOk(false));
-  }, []);
+    // Copies the demo project of the installed KiCad to the uploads folder.
+    apiPost("/api/v1/demo/load")
+      .then((r) => setDemoError(r.success ? "" : r.message))
+      .catch((e) => setDemoError(String(e)));
+  }, [connected]);
 
   const [steps, setSteps] = useState<DemoStep[]>([
     {
@@ -57,7 +66,7 @@ export default function DemoPage() {
       id: "drc",
       label: "Design Rule Check",
       description:
-        "Run DRC on the 10-layer demo board — checks clearance, annulus, and fab constraints",
+        "Run DRC on the demo board - checks clearance, annulus, and fab constraints",
       icon: "✅",
       status: "idle",
       run: async () => {
@@ -123,8 +132,7 @@ export default function DemoPage() {
           file_name: DEMO_FILES.pcb,
           output_name: "demo_3d.glb",
         });
-        if (r.success)
-          setGlbUrl(`/api/v1/download/demo_3d.glb?dir=outputs&t=${Date.now()}`);
+        if (r.success) setGlbUrl(outputUrl("demo_3d.glb"));
         return JSON.stringify(r, null, 2);
       },
     },
@@ -217,7 +225,12 @@ export default function DemoPage() {
       setActiveResult(result);
       setSteps((prev) => {
         const next = [...prev];
-        next[idx] = { ...next[idx], status: "done", result };
+        const failed = JSON.parse(result).success === false;
+        next[idx] = {
+          ...next[idx],
+          status: failed ? "error" : "done",
+          result,
+        };
         return next;
       });
     } catch (e) {
@@ -272,6 +285,7 @@ export default function DemoPage() {
             {serverOk ? "KiCad CLI detected ✓" : "KiCad not available ✕"}
           </p>
         </div>
+        {demoError && <p className="text-red-400 text-sm">{demoError}</p>}
         <div className="flex gap-2">
           <button
             onClick={runAll}
