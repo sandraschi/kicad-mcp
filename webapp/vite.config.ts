@@ -19,6 +19,7 @@ export default defineConfig({
     port: 11017,
     proxy: {
       '/api': 'http://127.0.0.1:11016',
+      '/ws': { target: 'http://127.0.0.1:11016', ws: true },
       '/sse': 'http://127.0.0.1:11016',
       '/mcp': 'http://127.0.0.1:11016',
     },
