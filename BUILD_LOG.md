@@ -1,5 +1,31 @@
 # Build Log — kicad-mcp
 
+## 0.3.1 - 2026-12-23
+
+First installer on its own backend port (11280), so it no longer collides with a copy started from source on 11016.
+
+| Artifact | Size |
+|----------|------|
+| Backend exe | 34.8 MB |
+| `kicad-mcp-0.3.1-setup.exe` | 37.3 MB, sha256 `975e16c6e2643efb7e15572932af8dcff5f5e663e0ec6cb3918e84c99176382b` |
+| `kicad-mcp-0.3.1.mcpb` | 76 KB, sha256 `4a5a5217ca66105986d7ccced5e06100d889989183ceb53d5ce542b590672d16` |
+
+Failures on the way:
+
+- The packaged server was only checked for "does not crash". It listed tools that called `kicad-cli` commands which do
+  not exist. Fixed, and the packaged backend is now driven against a real KiCad 10.0.3 with the `complex_hierarchy` demo.
+- The bundle check imports `run_server.py`, which started the server. It now starts only when run as a script.
+- The bundle pack was refused because `.bak` files lay in `mcpb/`. Delete them before packing.
+
+Smoke test: 12/12 on the exact installer. During the last four pages (Fab, Reviews, Demo, Status) another program's
+firewall prompt covered the window, and the script still reported them as ok. Those four were checked again in the
+installed app over the WebView2 debug port: all show their content, and all 12 demo steps pass.
+
+The desktop app starts on Windows 11 build 29728. The 0.3.0 entry below blames WebView2 for an exit with code -1; that
+was not reproduced and its cause is unknown.
+
+Known: the Status page shows "Connecting to server..." for its first 3 seconds.
+
 ## 2026-07-24 — v0.3.0 NSIS + MCPB
 
 **Build type:** Full pipeline (frontend → PyInstaller → Tauri → NSIS)
