@@ -6,66 +6,12 @@
     "kicad-mcp-native",
     "kicad-mcp-backend"
   ],
-  "backend_port": 11016,
+  "backend_port": 11280,
   "health_path": "/api/v1/health",
   "diagnostics_path": "/api/v1/diagnostics",
   "feature_smoke_path": "/api/v1/diagnostics",
   "bridge_ok_text": "System Online",
   "window_title_re": "KiCad MCP",
   "nsis_glob": "native/target/release/bundle/nsis/KiCad MCP_*_x64-setup.exe",
-  "uninstall_registry_filter": "*KiCad MCP*",
-  "nav_routes": [
-    [
-      "Dashboard",
-      "Dashboard"
-    ],
-    [
-      "Chat",
-      "Chat"
-    ],
-    [
-      "PCB",
-      "PCB"
-    ],
-    [
-      "Schematic",
-      "Schematic"
-    ],
-    [
-      "BOM",
-      "BOM"
-    ],
-    [
-      "Library",
-      "Library"
-    ],
-    [
-      "Boards",
-      "Boards"
-    ],
-    [
-      "Market",
-      "Market"
-    ],
-    [
-      "Files",
-      "Files"
-    ],
-    [
-      "Fab",
-      "Fab"
-    ],
-    [
-      "Reviews",
-      "Reviews"
-    ],
-    [
-      "Demo",
-      "Demo"
-    ],
-    [
-      "Status",
-      "Status"
-    ]
-  ]
+  "uninstall_registry_filter": "*KiCad MCP*"
 }

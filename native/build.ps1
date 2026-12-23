@@ -8,18 +8,13 @@ New-Item -ItemType Directory -Force -Path $ResourceDir, $DevDir | Out-Null
 
 Write-Host "=== ${RepoName} Tauri Release Build ===" -ForegroundColor Cyan
 
-# Step 0: Verify API_BASE matches backend port
-$apiBaseFile = Join-Path $Root "webapp\src\lib\api.ts"
-if (Test-Path $apiBaseFile) {
-    $apiContent = Get-Content $apiBaseFile -Raw
-    if ($apiContent -match "127.0.0.1:(\d+)") {
-        $apiPort = [int]$Matches[1]
-        if ($apiPort -ne 11016) {
-            throw "API_BASE in $apiBaseFile points to port $apiPort but backend serves on 11016."
-        }
-        Write-Host "  API_BASE port: $apiPort (matches backend) " -ForegroundColor Green
-    }
-}
+# Step 0: the operator port is set in three files; a mismatch only shows up in the installed app.
+$rustPort = [regex]::Match((Get-Content "$PSScriptRoot\src\backend.rs" -Raw), 'BACKEND_PORT: u16 = (\d+)').Groups[1].Value
+if (-not $rustPort) { throw "BACKEND_PORT not found in native\src\backend.rs" }
+$apiMatch = [regex]::Match((Get-Content "$Root\webapp\src\lib\api.ts" -Raw), 'TAURI_BACKEND = "http://127\.0\.0\.1:(\d+)"')
+if ($apiMatch.Groups[1].Value -ne $rustPort) { throw "webapp\src\lib\api.ts TAURI_BACKEND does not use operator port $rustPort" }
+if ((Get-Content "$PSScriptRoot\tauri.conf.json" -Raw) -notmatch "connect-src 'self' http://127\.0\.0\.1:$rustPort ") { throw "tauri.conf.json CSP connect-src does not use operator port $rustPort" }
+Write-Host "  Operator port $rustPort matches in backend.rs, api.ts and CSP" -ForegroundColor Green
 
 # Step 1: TypeScript lint gate + frontend build
 $frontendDirs = @("web_sota", "webapp/frontend", "webapp")
@@ -28,7 +23,8 @@ foreach ($dir in $frontendDirs) {
     if (Test-Path "$frontend\package.json") {
         Write-Host "-> [1/4] Building frontend ($dir)..." -ForegroundColor Yellow
         Push-Location $frontend
-        npm install --silent 2>$null
+        npm ci --silent --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
 
         Write-Host "  tsc --noEmit..." -ForegroundColor Gray
         $tscOut = npx tsc --noEmit 2>&1
@@ -65,60 +61,82 @@ if (Test-Path $specFile) {
             Write-Host "  Patched fastmcp metadata fallback" -ForegroundColor Yellow
         }
     }
-    # PyInstaller MUST run from the project venv, not `uv run pyinstaller` --
-    # that resolves to the isolated global uv-tool environment (no project
-    # packages visible there), so copy_metadata("fastmcp") in the spec file
-    # silently fails and the frozen exe crashes with PackageNotFoundError at
-    # import time. See TAURI_PRODUCTION_PITFALLS.md sec 13 #12-13.
+    # Ensure pyinstaller runs in the project venv, not the global tool environment
+    # (uv run pyinstaller resolves to the global uv tool, missing all project deps)
     $pyiExe = "$Root\.venv\Scripts\pyinstaller.exe"
     if (-not (Test-Path $pyiExe)) {
-        Write-Host "  pyinstaller missing from project venv - adding as dev dependency" -ForegroundColor Yellow
-        Push-Location $Root
-        uv add --dev pyinstaller pefile altgraph
-        uv sync
-        Pop-Location
+        Write-Host "  Installing pyinstaller in project venv..." -ForegroundColor Yellow
+        uv add --dev pyinstaller
     }
+    # Pre-clean stale exe to avoid PermissionError on rebuild
     Remove-Item "$Root\dist\${RepoName}-backend.exe" -Force -ErrorAction SilentlyContinue
     & $pyiExe "$specFile" --clean --noconfirm
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
-    Pop-Location
+
+    # Gate: smoke-test the frozen binary. Free ephemeral port (11999 is used by other fleet
+    # repos), a real HTTP 200, and taskkill /T because a onefile exe is two processes
+    # (TAURI_PRODUCTION_PITFALLS.md section 16 #11 and #13).
+    $frozenExe = "$Root\dist\${RepoName}-backend.exe"
+    Write-Host "  Smoke-testing frozen binary (HTTP)..." -ForegroundColor Yellow
+    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $probe.Start(); $testPort = $probe.LocalEndpoint.Port; $probe.Stop()
+    $oldPort = $env:MCP_PORT
+    $oldHost = $env:MCP_HOST
+    $env:MCP_PORT = "$testPort"
+    $env:MCP_HOST = "127.0.0.1"
+    $oldTauri = $env:KICAD_TAURI
+    $env:KICAD_TAURI = "1"  # as the desktop app starts it
+    $testProc = Start-Process -FilePath $frozenExe -NoNewWindow -PassThru -RedirectStandardError "$Root\dist\pyi-crash.log" -RedirectStandardOutput "$Root\dist\pyi-out.log"
+    $env:MCP_PORT = $oldPort
+    $env:MCP_HOST = $oldHost
+    $env:KICAD_TAURI = $oldTauri
+    $healthy = $false
+    for ($i = 0; $i -lt 120 -and -not $testProc.HasExited; $i++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $r = Invoke-WebRequest "http://127.0.0.1:$testPort/api/v1/diagnostics" -UseBasicParsing -TimeoutSec 5
+            if ($r.StatusCode -eq 200 -and ($r.Content | ConvertFrom-Json).tools.total -gt 0) { $healthy = $true; break }
+        } catch { }
+    }
+    $exited = $testProc.HasExited
+    if (-not $exited) { & taskkill.exe /F /T /PID $testProc.Id 2>&1 | Out-Null }
+    if (-not $healthy) {
+        $crash = Get-Content "$Root\dist\pyi-crash.log" -Tail 40 -ErrorAction SilentlyContinue
+        throw "Frozen binary did not answer /api/v1/diagnostics with tools on port $testPort (exited=$exited):`n$($crash -join "`n")"
+    }
+    Write-Host "  HTTP smoke test PASSED (200 with tools on port $testPort)" -ForegroundColor Green
+
+    Write-Host "  Smoke-testing frozen binary (stdio MCP handshake)..." -ForegroundColor Yellow
+    Remove-Item Env:\MCP_PORT -ErrorAction SilentlyContinue
+    & "$Root\.venv\Scripts\python.exe" "$Root\scripts\smoke_stdio.py" $frozenExe
+    $stdioExit = $LASTEXITCODE
+    $env:MCP_PORT = $oldPort
+    if ($stdioExit -ne 0) { throw "Frozen binary failed the stdio MCP handshake" }
 } else {
     Write-Host "  WARNING: spec file not found at $specFile - using existing backend exe if present" -ForegroundColor DarkYellow
 }
 
-# Step 3: Embed in Tauri resources (+ dev fallback) with size gate + smoke test
-Write-Host "-> [3/4] Embedding backend..." -ForegroundColor Yellow
+# Step 3: Embed in Tauri resources (+ dev fallback)
+Write-Host "-> [3/5] Embedding backend..." -ForegroundColor Yellow
 $src = "$Root\dist\${RepoName}-backend.exe"
 if (-not (Test-Path $src)) { throw "Backend exe not found at $src - PyInstaller step failed" }
 $sizeMB = (Get-Item $src).Length / 1MB
-if ($sizeMB -lt 5) {
-    throw "Backend exe is only $([math]::Round($sizeMB, 1)) MB at $src - PyInstaller produced an empty/broken binary"
-}
-Write-Host "  Backend exe: $sizeMB MB"
+if ($sizeMB -lt 5) { throw "Backend exe is only $([math]::Round($sizeMB, 1)) MB - PyInstaller produced an empty/broken binary. Check run_server.py and hidden imports." }
+Copy-Item $src "$ResourceDir\${RepoName}-backend.exe" -Force
+Copy-Item $src "$DevDir\${RepoName}-backend-$Triple.exe" -Force
+Write-Host "  Backend exe: $((Get-Item $src).Length / 1MB) MB"
 
 # Bundle .env.example (NOT .env - dev .env has personal API keys)
 $envExample = "$Root\.env.example"
 if (Test-Path $envExample) {
     Copy-Item $envExample "$ResourceDir\.env.example" -Force
-    Write-Host "  Bundled .env.example " -ForegroundColor Green
+    Write-Host "  Bundled .env.example OK" -ForegroundColor Green
 } else {
     Write-Host "  WARNING: .env.example not found at repo root" -ForegroundColor DarkYellow
 }
-Write-Host "  Smoke-testing frozen binary..." -ForegroundColor Yellow
-$testProc = Start-Process -FilePath $src -NoNewWindow -PassThru -RedirectStandardError "$Root\dist\pyi-crash.log"
-Start-Sleep -Seconds 5
-if ($testProc.HasExited) {
-    $crash = Get-Content "$Root\dist\pyi-crash.log" -Raw
-    throw "Frozen binary crashed on launch (exit $($testProc.ExitCode)):`n$crash"
-}
-$testProc.Kill(); $testProc.Dispose()
-Remove-Item "$Root\dist\pyi-crash.log" -Force -ErrorAction SilentlyContinue
-Write-Host "  Frozen binary smoke test PASSED" -ForegroundColor Green
-Copy-Item $src "$ResourceDir\${RepoName}-backend.exe" -Force
-Copy-Item $src "$DevDir\${RepoName}-backend-$Triple.exe" -Force
 
 # Step 4: Single NSIS installer
-Write-Host "-> [4/4] Tauri NSIS bundle..." -ForegroundColor Yellow
+Write-Host "-> [4/5] Tauri NSIS bundle..." -ForegroundColor Yellow
 Push-Location $PSScriptRoot
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 npx @tauri-apps/cli build --bundles nsis
@@ -129,10 +147,29 @@ Pop-Location
 $distDir = Join-Path $Root "dist"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $nsisDir = "$PSScriptRoot\target\release\bundle\nsis"
-if (Test-Path $nsisDir) { Copy-Item "$nsisDir\*-setup.exe" "$distDir\" -Force }
+$version = (Get-Content "$PSScriptRoot\tauri.conf.json" -Raw | ConvertFrom-Json).version
+$setupExe = Get-Item "$nsisDir\KiCad MCP_${version}_x64-setup.exe"
+Copy-Item $setupExe.FullName "$distDir\${RepoName}-${version}-setup.exe" -Force
 $strayExe = "$PSScriptRoot\target\release\kicad-mcp-backend.exe"
 if (Test-Path $strayExe) { Remove-Item $strayExe -Force; Write-Host "  Cleaned stray: $strayExe" -ForegroundColor DarkGray }
 
-Write-Host "=== Build complete ===" -ForegroundColor Green
-Write-Host "Ship: $nsisDir\*.exe"
+# Step 5: Fleet shortcut (Tauri starts launcher)
+Write-Host "-> [5/5] Fleet shortcut..." -ForegroundColor Yellow
+$launcherDir = "D:\Dev\Tauri starts"
+if ($setupExe -and (Test-Path $launcherDir)) {
+    $shortcutPath = Join-Path $launcherDir "${RepoName}-setup.lnk"
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = $setupExe.FullName
+        $shortcut.Save()
+        Write-Host "  Shortcut: $shortcutPath -> $($setupExe.Name)" -ForegroundColor Green
+    } catch {
+        Write-Host "  WARNING: Could not create shortcut: $_" -ForegroundColor DarkYellow
+    }
+} else {
+    Write-Host "  WARNING: NSIS installer or launcher dir not found" -ForegroundColor DarkYellow
+}
 
+Write-Host "=== Build complete ===" -ForegroundColor Green
+Write-Host "Ship: $distDir\${RepoName}-${version}-setup.exe"

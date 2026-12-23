@@ -28,6 +28,9 @@ hookspath=[],
     noarchive=True,
     optimize=0,
 )
+# The package folder is copied as data: leave editor backups and bytecode out.
+a.datas = [d for d in a.datas if '.bak' not in d[0] and '__pycache__' not in d[0]]
+
 pyz = PYZ(a.pure)
 
 exe = EXE(
