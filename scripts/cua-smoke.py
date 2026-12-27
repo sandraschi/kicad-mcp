@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ruff: noqa: S310  (urlopen is only used for loopback health/diagnostics URLs built from config)
 """CUA smoke test for NSIS-installed fleet apps (pywinauto-mcp canary).
 
 CUA_SMOKE_VERSION = 28  (v28: a sidebar that cannot be scrolled fails the nav
