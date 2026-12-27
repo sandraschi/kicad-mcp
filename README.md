@@ -15,12 +15,12 @@ Think of it as a **co-pilot for PCB design**: Claude can run DRC checks, export 
 
 ## Install
 
-**Windows desktop app (with the dashboard):** download `kicad-mcp-0.3.1-setup.exe` from
+**Windows desktop app (with the dashboard):** download `kicad-mcp-0.3.2-setup.exe` from
 [Releases](https://github.com/sandraschi/kicad-mcp/releases/latest) and run it. The installer is unsigned, so
 Windows SmartScreen may warn you: click **More info**, then **Run anyway**. The app runs its own backend on
 `127.0.0.1:11280`, so it does not collide with a copy started from source.
 
-**Claude Desktop only:** download `kicad-mcp-0.3.1.mcpb` from the same page and drag it onto Claude.
+**Claude Desktop only:** download `kicad-mcp-0.3.2.mcpb` from the same page and drag it onto Claude.
 
 Requires [KiCad](https://www.kicad.org/download/) installed separately (stable 10.x for exports, optional 11 nightly for live board editing).
 

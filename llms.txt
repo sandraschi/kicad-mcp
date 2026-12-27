@@ -1,7 +1,7 @@
 # KiCad MCP — LLM Context
 
 KiCad MCP is a FastMCP 3.2 server for AI-driven PCB/schematic automation on KiCad EDA.
-**50 KiCad tools** across 6 categories, plus 9 for fabrication and review records. **Version 0.3.1.** Hybrid KiCad install (stable 10.x exports + 11 nightly headless IPC CRUD).
+**50 KiCad tools** across 6 categories, plus 9 for fabrication and review records. **Version 0.3.2.** Hybrid KiCad install (stable 10.x exports + 11 nightly headless IPC CRUD).
 
 ## Hybrid architecture
 

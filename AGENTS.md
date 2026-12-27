@@ -1,6 +1,6 @@
 # kicad-mcp Agent Context
 
-Fleet MCP server for KiCad PCB/schematic automation. **v0.3.1**, hybrid install support.
+Fleet MCP server for KiCad PCB/schematic automation. **v0.3.2**, hybrid install support.
 
 ## Hybrid KiCad (read first)
 

@@ -3,7 +3,7 @@ import 'scripts/just/fleet.just'
 
 export NAME := "KiCad MCP"
 export DESC := "PCB/schematic design automation via MCP tools and REST API"
-export VER  := "0.3.1"
+export VER  := "0.3.2"
 export PORT := "11016"
 export HOST := "127.0.0.1"
 

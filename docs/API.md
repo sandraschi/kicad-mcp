@@ -27,7 +27,7 @@ Base URL: `http://localhost:11016/api/v1`
 GET /api/v1/status
 → {
   "server": "kicad-mcp",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "kicad_available": bool,
   "kicad_version": str,
   "kicad_cli_path": str,
