@@ -1,4 +1,10 @@
 
+## [0.3.2] - 2026-12-27
+
+### Fixed
+- **The desktop app did not start on a PC without the Visual C++ runtime** ("VCRUNTIME140.dll was not found").
+  The runtime is now part of the app, and the build stops if the app needs that file again.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed
