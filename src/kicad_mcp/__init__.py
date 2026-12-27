@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("kicad-mcp")
