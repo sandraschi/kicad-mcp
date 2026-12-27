@@ -2,7 +2,7 @@
     "$schema":  "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     "name":  "io.github.sandraschi/kicad-mcp",
     "description":  "KiCad MCP server - PCB/schematic design automation via MCP tools and REST API",
-    "version":  "0.3.1",
+    "version":  "0.3.2",
     "repository":  {
                        "url":  "https://github.com/sandraschi/kicad-mcp",
                        "source":  "github"
@@ -10,8 +10,8 @@
     "packages":  [
                      {
                          "registryType":  "mcpb",
-                         "identifier":  "https://github.com/sandraschi/kicad-mcp/releases/download/v0.3.1/kicad-mcp-0.3.1.mcpb",
-                         "fileSha256":  "4a5a5217ca66105986d7ccced5e06100d889989183ceb53d5ce542b590672d16",
+                         "identifier":  "https://github.com/sandraschi/kicad-mcp/releases/download/v0.3.2/kicad-mcp-0.3.2.mcpb",
+                         "fileSha256":  "ac40ef0c32c4fd2a7e49915a70ea0bbe19ec8a791a0bb37e2b20dd7551d48a6e",
                          "transport":  {
                                            "type":  "stdio"
                                        }
