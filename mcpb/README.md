@@ -10,7 +10,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "kicad-mcp": {
       "command": "uv",
-      "args": ["run", "--directory", "<folder of the unpacked bundle>", "run_server.py"]
+      "args": ["run", "--no-dev", "--directory", "<folder of the unpacked bundle>", "run_server.py"]
     }
   }
 }
