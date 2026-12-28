@@ -2,19 +2,22 @@
 
 ## 0.3.2 - 2026-12-27
 
-Built from `aa4f107` in a clean clone (Python 3.13.5); the commit after it changes only `server.json` and this file.
-**Installer test in Windows Sandbox: not run yet.**
+Installer built from `6587bbb`, bundle from `aa4f107`, both in a clean clone (Python 3.13.5). Later commits change only `server.json`
+and this file; the commits between the two do not touch the bundle.
+**Installer test in Windows Sandbox passed 2026-12-28** (13/13 phases, update from the last release, crash and close checks). The first build failed (BUG-136 below).
 
 | Artifact | Size |
 |----------|------|
-| `kicad-mcp-0.3.2-setup.exe` | 37.3 MB, sha256 `90cfc72a820c02a4fae1d16b46c6b442c85952d5878300536117fa9a17e94df9` |
+| `kicad-mcp-0.3.2-setup.exe` | 37.3 MB, sha256 `ad0aa3f6307ada4934d1e35b46e67086b1da46e8d669dfe4425b08a884bb9d16` |
 | `kicad-mcp-0.3.2.mcpb` | 76 KB, sha256 `ac40ef0c32c4fd2a7e49915a70ea0bbe19ec8a791a0bb37e2b20dd7551d48a6e` |
 
 - **BUG-139**: the 0.3.1 app imports `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll` and does not start on a PC without the
   Visual C++ runtime. `native/.cargo/config.toml` links the runtime into the exe. Checked with pefile on both exes taken
   out of the finished installer: none left. `native/build.ps1` now stops if it comes back.
 - Phase 1 audit, read in the code: own port 11280 in shell, frontend and CSP, no relative API calls, hooks stop both
-  programs, no `.env` in the installer, exit ends the backend tree with `taskkill /T` on `Exit` (BUG-136).
+  programs, no `.env` in the installer, exit ends the backend tree with `taskkill /T`.
+- **BUG-136**: the first 0.3.2 build (`90cfc72a820c...`) left the backend running after the window was closed in Windows
+  Sandbox (2 processes left after 15 s). The cleanup ran only on `RunEvent::Exit`; it now also runs on `ExitRequested`.
 - CI steps in a clean clone: ruff, 66 tests, tsc, biome and 12 browser tests pass.
 - Known: on its first start the bundle also installs the development tools (pyinstaller, pytest, ruff), because
   `mcpb/pyproject.toml` has a `dev` group and the manifest starts `uv run` without `--no-dev`. 0.3.1 does the same.
