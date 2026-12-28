@@ -11,7 +11,7 @@
                      {
                          "registryType":  "mcpb",
                          "identifier":  "https://github.com/sandraschi/kicad-mcp/releases/download/v0.3.2/kicad-mcp-0.3.2.mcpb",
-                         "fileSha256":  "ac40ef0c32c4fd2a7e49915a70ea0bbe19ec8a791a0bb37e2b20dd7551d48a6e",
+                         "fileSha256":  "a04da5db6c609f74ddd42977b87790b633aa80816fc11758f37f67af85f37d8a",
                          "transport":  {
                                            "type":  "stdio"
                                        }
